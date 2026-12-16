@@ -1,0 +1,66 @@
+﻿GAME MODE BOOST - Guía rápida
+============================
+
+ANTES DE JUGAR
+  Abre "Game Mode Boost.bat". Analiza tu PC y tus pantallas, la deja lista y te
+  muestra en vivo lo que hace. La primera vez Windows pide permiso de
+  administrador: acéptalo para que pueda controlar la temperatura y abrir
+  MSI Afterburner (si no, hace lo demás). Game Mode Boost lo guarda y ya no lo
+  vuelve a pedir. Guarda antes tu trabajo: cierra navegadores,
+  documentos y apps como Claude (los que tengan algo sin guardar se dejan).
+  Si usas una TV o un monitor con la laptop, la imagen queda solo ahí
+  mientras juegas.
+
+AL TERMINAR
+  Abre "Game Mode Recovery.bat". Deja todo como estaba y te resume la partida.
+
+LA PRIMERA VEZ
+  Juega 10 a 15 minutos como juegas siempre y en tu lugar de siempre.
+  Con esa partida Game Mode Boost aprende cuánto se calienta tu equipo.
+
+AJUSTES TÉCNICOS
+  "Game Mode Settings.bat": ver tu equipo y tus pantallas, cambiar de nivel
+  (1 a 4), ajustes sugeridos para Fortnite, tus partidas y el botón para
+  reportar un error.
+
+RECOMENDADO
+  MSI Afterburner (gratis, página oficial de MSI). Sin él no se pueden medir
+  FPS ni la temperatura del procesador. La app te ofrece abrir la página.
+
+AVISOS DE WINDOWS QUE PUEDES VER (son normales)
+  Game Mode Boost es gratis y nuevo, y no tiene firma digital (cuesta dinero
+  cada año). Por eso Windows avisa la primera vez. No significa que tenga un
+  virus. Descárgalo solo de la página oficial del proyecto o del enlace que
+  te pasó quien lo comparte contigo.
+
+  1. Antes de extraer el zip (así casi nunca sale el aviso):
+     clic derecho en el zip de Game Mode Boost > Propiedades > abajo, marca
+     "Desbloquear" > Aceptar. Después: clic derecho > Extraer todo.
+     Si no ves "Desbloquear", el zip ya está desbloqueado.
+
+  2. Si sale la pantalla azul "Windows protegió su PC" (SmartScreen):
+     pulsa "Más información" (texto pequeño debajo del mensaje) y luego el
+     botón "Ejecutar de todas formas". Normalmente sale una sola vez.
+
+  3. Si sale "Advertencia de seguridad" con "¿Desea ejecutar este archivo?":
+     quita la marca "Preguntar siempre antes de abrir este archivo" y pulsa
+     "Ejecutar".
+
+  4. "¿Quieres permitir que esta aplicación haga cambios en el dispositivo?"
+     con "Windows PowerShell": es el permiso de administrador. Sale la
+     primera vez y después de cada versión nueva. Pulsa "Sí".
+
+  Si tu antivirus lo bloquea o lo mueve a cuarentena, no lo desactives:
+  avísanos en la página de reportes y dinos qué antivirus usas.
+
+PARA DESINSTALAR
+  Game Mode Settings > Acerca de > "Desinstalar Game Mode Boost". Primero
+  deja la PC como estaba (si Boost estaba activo), te pregunta si los
+  ajustes que cambió en tus juegos vuelven a como estaban, y luego borra sus
+  tareas de Windows, su copia en Archivos de programa, los accesos del
+  escritorio, tus datos y sus archivos. No toca MSI Afterburner, RivaTuner
+  ni tus juegos (salvo lo que elijas).
+
+SI ALGO FALLA
+  Game Mode Settings > Registro > "Enviar registro". Se crea un zip en tu
+  escritorio sin tu nombre ni el de tu PC. Súbelo en la página de reportes.

@@ -1,0 +1,55 @@
+{
+  "Descripcion": "Laptop vieja con 4 GB y disco mecánico",
+  "Fabricante": "Lenovo",
+  "Modelo": "IdeaPad 330",
+  "Tipo": "Laptop",
+  "CPU": {
+    "Nombre": "Intel(R) Core(TM) i3-8130U CPU @ 2.20GHz",
+    "Marca": "Intel",
+    "Nucleos": 2,
+    "Hilos": 4,
+    "MaxMHz": 2208
+  },
+  "GPUs": [
+    {
+      "Nombre": "Intel(R) UHD Graphics 620",
+      "VRAM_MB": 1024,
+      "MaxMHz": 0
+    }
+  ],
+  "RAM": {
+    "TotalGB": 3.9,
+    "Modulos": 1,
+    "MHz": 2400
+  },
+  "Pantallas": [
+    {
+      "Ancho": 1366,
+      "Alto": 768,
+      "Hz": 60
+    }
+  ],
+  "MonitoresActivos": 1,
+  "Bateria": {
+    "Presente": true,
+    "Cargador": true
+  },
+  "Discos": [
+    {
+      "Tipo": "HDD",
+      "TamanoGB": 1000
+    }
+  ],
+  "Windows": {
+    "Nombre": "Microsoft Windows 10 Home",
+    "Build": 19045
+  },
+  "Herramientas": {
+    "Afterburner": "",
+    "RTSS": "",
+    "NvidiaSmi": ""
+  },
+  "Energia": {
+    "PlanAltoRendimiento": false
+  }
+}

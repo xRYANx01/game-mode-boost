@@ -1,0 +1,11 @@
+﻿Mensaje sugerido para compartir por WhatsApp (cambia <ENLACE> por el link de descargas):
+
+🎮 Te paso Game Mode Boost, una app gratis que deja la PC lista para jugar con un clic y la devuelve a como estaba con otro. Se adapta sola a tu equipo.
+
+1. Descarga GameModeBoost.zip aquí: <ENLACE>
+2. Clic derecho al zip > Propiedades > marca "Desbloquear" > Aceptar, y extráelo.
+3. Antes de jugar abre "Game Mode Boost". Al terminar, "Game Mode Recovery".
+
+Si Windows dice "Windows protegió su PC", es porque la app es nueva y no tiene firma digital (no es un virus): toca "Más información" > "Ejecutar de todas formas". El LEEME explica cada aviso de Windows.
+Para quitarla: Game Mode Settings > Acerca de > "Desinstalar Game Mode Boost".
+La primera vez juega unos 15 minutos normal para que aprenda cómo se calienta tu PC. Si algo falla, en "Game Mode Settings" hay un botón para enviarme el registro.

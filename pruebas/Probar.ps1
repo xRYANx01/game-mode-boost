@@ -1,0 +1,924 @@
+﻿# ==========================================================================
+#  Pruebas de Modo Juego (versión B) con equipos y partidas simulados.
+#  No cambia nada del sistema. Uso:  powershell -File pruebas\Probar.ps1
+# ==========================================================================
+$ErrorActionPreference = 'Stop'
+$raiz = Split-Path $PSScriptRoot -Parent
+$app = Join-Path $raiz 'app'
+$datos = Join-Path ([IO.Path]::GetTempPath()) ('mjb-pruebas-' + [guid]::NewGuid().ToString('N').Substring(0, 8))
+$env:MODOJUEGOB_DATOS = $datos
+foreach ($m in 'Comun', 'Nativo', 'Deteccion', 'Pantallas', 'Plan', 'Acciones', 'Cierre', 'Monitor', 'Analisis', 'Extras', 'Interfaz', 'Telemetria', 'Permisos', 'Accesos', 'Desinstalacion') { . (Join-Path $app "$m.ps1") }
+
+$Script:ok = 0; $Script:mal = 0
+function Comprobar([string]$Que, [bool]$Cond, $Detalle = '') {
+    if ($Cond) { $Script:ok++ } else { $Script:mal++; Write-Host "  FALLA: $Que $Detalle" -ForegroundColor Red }
+}
+function Equipo([string]$n) { return (Get-PerfilEquipo -Simulado (Join-Path $PSScriptRoot "equipos\$n.json")) }
+function Accion($Plan, $Id) { return @($Plan.Acciones | Where-Object { $_.Id -eq $Id })[0] }
+
+Write-Host '1) Sintaxis y compatibilidad con PowerShell 5.1'
+foreach ($f in Get-ChildItem $app -Filter *.ps1) {
+    $tok = $null; $err = $null
+    [void][Management.Automation.Language.Parser]::ParseFile($f.FullName, [ref]$tok, [ref]$err)
+    Comprobar "sintaxis de $($f.Name)" ($err.Count -eq 0) ($err | Select-Object -First 1)
+    $t = (Get-Content $f.FullName -Raw) -replace "(?s)@'.*?'@", ''
+    Comprobar "$($f.Name) sin operadores de PowerShell 7" (-not ($t -match '\?\?|\?\.\w|\s&&\s|\s\|\|\s|-AsHashtable|ForEach-Object\s+-Parallel'))
+    $bytes = [IO.File]::ReadAllBytes($f.FullName)
+    $sinArreglo = [regex]::Matches($t, '(?<!@)\((\$\w+(\.\w+)*\s*\|[^()]*(\{[^{}]*\})?[^()]*)\)\.Count')
+    Comprobar "$($f.Name) sin .Count sobre una tubería sin @() (falla en 5.1 con un solo objeto)" ($sinArreglo.Count -eq 0) ($sinArreglo | Select-Object -First 1 | ForEach-Object { $_.Value })
+    Comprobar "$($f.Name) en UTF-8 con BOM (acentos en 5.1)" ($bytes[0] -eq 0xEF -and $bytes[1] -eq 0xBB -and $bytes[2] -eq 0xBF)
+}
+
+Write-Host '2) Análisis de los 9 equipos simulados'
+$clases = @{ '01-acer-nitro-v15-rtx4050' = 'entrada'; '02-sobremesa-rx7800xt' = 'alta'; '03-laptop-iris-xe-un-modulo' = 'integrada'; '04-laptop-rtx4070' = 'media'
+             '05-sobremesa-gtx1650-8gb' = 'entrada'; '06-sobremesa-rtx3060' = 'media'; '07-laptop-vieja-uhd620-4gb' = 'integrada'; '08-sobremesa-rtx4090' = 'alta'; '09-laptop-solo-pantalla-60a144' = 'entrada' }
+foreach ($n in $clases.Keys) {
+    $p = Equipo $n
+    Comprobar "$n gama" ($p.GPUJuego.Clase -eq $clases[$n]) "($($p.GPUJuego.Clase))"
+    foreach ($niv in 1..4) {
+        $plan = New-PlanOptimizacion -Perfil $p -Nivel $niv
+        $g = Accion $plan 'LimiteGPU'
+        if ($g) {
+            if ([int]$g.Parametros.MHz -gt 0) {
+                Comprobar "$n nivel $niv límite <= 97 % del máximo real" ($g.Parametros.MHz -le [int]($g.Parametros.MaxFabrica * 0.97))
+                Comprobar "$n nivel $niv límite nunca por el máximo teórico de nvidia-smi" ($g.Parametros.MaxFabrica -lt [int]$p.GPUJuego.MaxMHz -or [int]$p.GPUJuego.MaxMHz -lt 2500)
+                Comprobar "$n nivel $niv freno por debajo del límite" ($g.Parametros.FrenoMHz -lt $g.Parametros.MHz)
+            } else {
+                Comprobar "$n nivel $niv sin dato del máximo: freno relativo del 10 %" ($g.Parametros.FrenoPct -eq 0.9 -and $g.Parametros.FrenoMHz -eq 0)
+            }
+            Comprobar "$n nivel $niv límite solo en NVIDIA con nvidia-smi" ($p.GPUJuego.Marca -eq 'NVIDIA' -and $p.Herramientas.NvidiaSmi)
+        }
+        if ($niv -lt 3) { Comprobar "$n nivel $niv sin límite de gráfica" (-not $g) }
+        if (-not $p.Herramientas.RTSS) { Comprobar "$n sin RivaTuner no pone tope de FPS" (-not (Accion $plan 'TopeFPS')) }
+        Comprobar "$n nivel $niv siempre deja registro" ([bool](Accion $plan 'Registrador'))
+        if ($p.Tipo -eq 'Sobremesa' -and $niv -le 3) { Comprobar "$n sobremesa no apaga el turbo sin prueba" (-not (Accion $plan 'ImpulsoCPU')) }
+    }
+}
+$acer = Equipo '01-acer-nitro-v15-rtx4050'
+$planAcer = New-PlanOptimizacion -Perfil $acer
+Comprobar 'laptop -> nivel 3 recomendado' ($planAcer.Nivel -eq 3)
+$gA = (Accion $planAcer 'LimiteGPU').Parametros
+Comprobar 'Acer RTX 4050: límite cerca de los 2000 MHz validados en la versión A' ($gA.MHz -ge 1950 -and $gA.MHz -le 2050) "($($gA.MHz))"
+Comprobar 'Acer: freno a 80 °C como en la versión A' ($gA.FrenoC -eq 80)
+Comprobar 'Acer: primera vez pide prueba inicial' ($planAcer.PruebaInicial -and @($planAcer.Avisos | Where-Object { $_ -match 'Primera vez' }).Count -eq 1)
+$iris = Equipo '03-laptop-iris-xe-un-modulo'
+$planIris = New-PlanOptimizacion -Perfil $iris
+Comprobar 'Iris Xe en batería: avisa del cargador' (@($planIris.Avisos | Where-Object { $_ -match 'cargador' }).Count -eq 1)
+Comprobar 'Iris Xe: sugiere segundo módulo de RAM' (@($planIris.Sugerencias | Where-Object { $_ -match 'doble canal' }).Count -eq 1)
+Comprobar 'Iris Xe: avisa que falta Afterburner' (@($planIris.Avisos | Where-Object { $_ -match 'Afterburner' }).Count -eq 1)
+Comprobar 'Iris Xe: no pide permiso de administrador' (-not $planIris.RequiereAdmin)
+Comprobar 'Acer: laptop híbrida detectada' ($acer.Hibrida)
+Comprobar 'RTX 4090: meta limitada a 200 FPS' ((New-PlanOptimizacion -Perfil (Equipo '08-sobremesa-rtx4090')).MetaFPS.Competitivos -eq 200)
+Comprobar 'GTX 1650 a 60 Hz: meta no pasa de 60' ((New-PlanOptimizacion -Perfil (Equipo '05-sobremesa-gtx1650-8gb')).MetaFPS.Competitivos -eq 60)
+Comprobar 'Escritorio con plan Alto rendimiento lo usa' ((Accion (New-PlanOptimizacion -Perfil (Equipo '05-sobremesa-gtx1650-8gb')) 'Energia').Parametros.Modo -eq 'PlanAltoRendimiento')
+Comprobar 'Tipo por chasis: 10 = laptop' ((Get-TipoEquipo -TiposChasis @(10) -HayBateria $false) -eq 'Laptop')
+Comprobar 'Tipo por chasis: 3 sin batería = sobremesa' ((Get-TipoEquipo -TiposChasis @(3) -HayBateria $false) -eq 'Sobremesa')
+Comprobar 'Radeon 780M es integrada' (Test-GPUIntegrada 'AMD Radeon 780M Graphics' 512)
+Comprobar 'RX 7600 no es integrada' (-not (Test-GPUIntegrada 'AMD Radeon RX 7600' 8192))
+Comprobar 'Gráfica desconocida de 8 GB = gama media' ((Get-ClaseGPU 'Gráfica Rara X1' 8192 $false) -eq 'media')
+Comprobar 'Radeon(TM) 660M (Ryzen 7535HS) es integrada' (Test-GPUIntegrada 'AMD Radeon(TM) 660M' 512)
+Comprobar 'Radeon(TM) Graphics es integrada' (Test-GPUIntegrada 'AMD Radeon(TM) Graphics' 0)
+Comprobar 'RX 6600M no es integrada' (-not (Test-GPUIntegrada 'AMD Radeon RX 6600M' 8176))
+Comprobar 'AMD desconocida con 512 MB es integrada' (Test-GPUIntegrada 'AMD Radeon Algo Nuevo' 512)
+Comprobar 'híbrida con un solo objeto por grupo (PowerShell 5.1)' ((Completar-Perfil ([pscustomobject]@{ Tipo = 'Laptop'; GPUs = @([pscustomobject]@{ Nombre = 'AMD Radeon(TM) 660M'; VRAM_MB = 512 }, [pscustomobject]@{ Nombre = 'NVIDIA GeForce RTX 4050 Laptop GPU'; VRAM_MB = 6141; MaxMHz = 3105 }); RAM = [pscustomobject]@{ TotalGB = 15.3; Modulos = 2 }; Pantallas = @(); Discos = @() })).Hibrida)
+Comprobar 'RTX 4050 Laptop: boost de fábrica 2370 (no los 3105 de nvidia-smi)' ($acer.GPUJuego.MaxReferencia -eq 2370 -and $acer.GPUJuego.MaxMHz -eq 3105)
+Comprobar 'RTX 3070 Ti Laptop no se confunde con la 3070' ((Get-MaxBoostConocido 'NVIDIA GeForce RTX 3070 Ti Laptop GPU' $true) -eq 1485)
+Comprobar 'tabla de boost solo para laptops' ((Get-MaxBoostConocido 'NVIDIA GeForce RTX 4090' $false) -eq 0)
+$dosPant = [pscustomobject]@{ Pantallas = @([pscustomobject]@{ Hz = 144 }, [pscustomobject]@{ Hz = 120 }) }
+Comprobar 'laptop 144 Hz duplicada en TV 120 Hz: manda 120' ((Get-HzPrincipal $dosPant) -eq 120)
+Comprobar 'Acer con el televisor: tope de 120 FPS' ((Accion (New-PlanOptimizacion -Perfil $acer) 'TopeFPS').Parametros.FPS -eq 120)
+Comprobar 'tope de FPS pide administrador (perfil de RivaTuner en Archivos de programa)' ((Accion (New-PlanOptimizacion -Perfil $acer) 'TopeFPS').Admin)
+$r3060 = Equipo '06-sobremesa-rtx3060'
+$l3060 = Get-LimiteGPU $r3060 3 $null
+Comprobar 'RTX 3060 de escritorio sin dato: no pone tope fijo' ($l3060.MHz -eq 0 -and $l3060.Fuente -eq 'sin dato')
+$l3060b = Get-LimiteGPU $r3060 3 ([pscustomobject]@{ Sesiones = 1; GPU_MHzMax = 1950; GPU_p95 = 78 })
+Comprobar 'RTX 3060 con velocidad medida: 92 % de lo medido' ($l3060b.MHz -eq (Redondear-MHz (1950 * 0.92)) -and $l3060b.Fuente -eq 'medida') "($($l3060b.MHz))"
+Comprobar 'texto del plan sin tope fijo' ((Accion (New-PlanOptimizacion -Perfil $r3060 -Nivel 3) 'LimiteGPU').Texto -match 'un 10 %')
+Comprobar 'Claude ya no está protegido: se cierra al activar' (-not (Es-Protegido ([pscustomobject]@{ Id = -5; ProcessName = 'claude'; Path = 'C:\Users\x\AppData\Local\AnthropicClaude\claude.exe' }) @()))
+
+Write-Host '3) La primera prueba cambia el plan (sin asumir aire acondicionado)'
+$caliente = [pscustomobject]@{ Sesiones = 1; CPU_p95 = 96; CPU_seg90 = 300; GPU_p95 = 84 }
+$fresca   = [pscustomobject]@{ Sesiones = 1; CPU_p95 = 72; CPU_seg90 = 0;   GPU_p95 = 70 }
+$pc = New-PlanOptimizacion -Perfil $acer -Calibracion $caliente
+Comprobar 'laptop caliente: apaga el turbo' ((Accion $pc 'ImpulsoCPU').Parametros.Modo -eq 0)
+Comprobar 'laptop caliente: baja el límite de la gráfica' ((Accion $pc 'LimiteGPU').Parametros.MHz -lt $gA.MHz -and (Accion $pc 'LimiteGPU').Parametros.Factor -eq 0.8)
+Comprobar 'laptop caliente: ya no pide prueba inicial' (-not $pc.PruebaInicial)
+$pf = New-PlanOptimizacion -Perfil $acer -Calibracion $fresca
+Comprobar 'laptop fresca: turbo apagado igual (en laptops calienta y apenas sube los FPS)' ((Accion $pf 'ImpulsoCPU').Parametros.Modo -eq 0)
+Comprobar 'laptop fresca: sube un poco el límite' ((Accion $pf 'LimiteGPU').Parametros.MHz -gt $gA.MHz)
+Comprobar 'nivel 4: turbo apagado siempre' ((Accion (New-PlanOptimizacion -Perfil $acer -Nivel 4 -Calibracion $fresca) 'ImpulsoCPU').Parametros.Modo -eq 0)
+Comprobar 'nivel 4: tope de 60 FPS' ((Accion (New-PlanOptimizacion -Perfil $acer -Nivel 4) 'TopeFPS').Parametros.FPS -eq 60)
+$aprendido = [pscustomobject]@{ Sesiones = 4; CPU_p95 = 70; GPU_p95 = 74; FactorGPU = 0.88 }
+Comprobar 'factor aprendido se usa en nivel 3' ((Accion (New-PlanOptimizacion -Perfil $acer -Calibracion $aprendido) 'LimiteGPU').Parametros.MHz -eq (Redondear-MHz (2370 * 0.88)))
+
+Write-Host '4) Freno de la gráfica'
+$cfg = [pscustomobject]@{ FrenoC = 80; FrenoSeg = 30; FrenoMHz = 1900; FrenoAplicado = $false }
+$fr = Nuevo-Freno $cfg; $disp = $false
+foreach ($t in (@(81) * 29 + @(79) + @(81) * 29)) { if (Paso-Freno $fr $t) { $disp = $true } }
+Comprobar 'freno: 29 s seguidos no frenan' (-not $disp)
+$fr = Nuevo-Freno $cfg; $seg = 0
+foreach ($t in (@(81) * 15 + @($null) + @(82) * 15 + @(83) * 10)) { $seg++; if (Paso-Freno $fr $t) { break } }
+Comprobar 'freno: 30 s seguidos frenan (lectura vacía no corta)' ($fr.Disparado -and $seg -eq 31) "(seg $seg)"
+$fr = Nuevo-Freno $cfg
+foreach ($t in (@(80) * 100)) { [void](Paso-Freno $fr $t) }
+Comprobar 'freno: 80 °C exactos no cuentan' (-not $fr.Disparado)
+Comprobar 'freno ya aplicado no se arma' (-not (Nuevo-Freno ([pscustomobject]@{ FrenoC = 80; FrenoSeg = 30; FrenoMHz = 1900; FrenoAplicado = $true })).Activo)
+Comprobar 'temperatura imposible (206,9) se descarta' ($null -eq (Limpiar-Temperatura 206.9))
+$frR = Nuevo-Freno ([pscustomobject]@{ FrenoC = 80; FrenoSeg = 30; FrenoMHz = 0; FrenoPct = 0.9; FrenoAplicado = $false })
+Comprobar 'freno relativo se arma sin MHz fijos' ($frR.Activo)
+$disp = $false; foreach ($i in 1..30) { if (Paso-Freno $frR 82 $(if ($i -eq 10) { 2105 } else { 2040 })) { $disp = $true } }
+Comprobar 'freno relativo: baja al 90 % de la velocidad más alta de la racha' ($disp -and $frR.MHz -eq 1890) "($($frR.MHz))"
+$frR = Nuevo-Freno ([pscustomobject]@{ FrenoC = 80; FrenoSeg = 30; FrenoMHz = 0; FrenoPct = 0.9; FrenoAplicado = $false })
+$disp = $false; foreach ($i in 1..40) { if (Paso-Freno $frR 82 $null) { $disp = $true } }
+Comprobar 'freno relativo sin velocidad leída no manda un valor inventado' (-not $disp)
+Comprobar 'FPS imposibles de Afterburner (3,4e38) se descartan' ($null -eq (Limpiar-FPS 3.40282346638529E+38))
+Comprobar 'FPS normales se conservan' ((Limpiar-FPS 75.84) -eq 75.8)
+$sens = @(
+    [pscustomobject]@{ Nombre = 'GPU1 temperature'; Valor = 61 }, [pscustomobject]@{ Nombre = 'GPU1 usage'; Valor = 3 },
+    [pscustomobject]@{ Nombre = 'GPU2 temperature'; Valor = 50.3 }, [pscustomobject]@{ Nombre = 'GPU2 power'; Valor = 11.03 },
+    [pscustomobject]@{ Nombre = 'GPU2 core clock'; Valor = 555 }, [pscustomobject]@{ Nombre = 'GPU2 usage'; Valor = 17 },
+    [pscustomobject]@{ Nombre = 'CPU temperature'; Valor = 62 }, [pscustomobject]@{ Nombre = 'Framerate'; Valor = 3.40282346638529E+38 })
+$eg = Elegir-GPUAfterburner $sens
+Comprobar 'Afterburner con dos gráficas: elige la dedicada (GPU2)' ($eg.Indice -eq 2 -and $eg['core clock'] -eq 555)
+$eg1 = Elegir-GPUAfterburner @([pscustomobject]@{ Nombre = 'GPU temperature'; Valor = 70 }, [pscustomobject]@{ Nombre = 'Core clock'; Valor = 1800 })
+Comprobar 'Afterburner con una gráfica: nombres sin número' ($eg1['temperature'] -eq 70 -and $eg1['core clock'] -eq 1800)
+Comprobar 'temperatura normal se conserva' ((Limpiar-Temperatura 65.25) -eq 65.2 -or (Limpiar-Temperatura 65.25) -eq 65.3)
+
+Write-Host '5) Partidas simuladas y aprendizaje'
+function Partida([int]$Seg, [double]$Cpu, [double]$Gpu, [double]$Fps, [string]$Freno = '', [switch]$SinTemp) {
+    $r = New-Object System.Random 7
+    $filas = for ($i = 0; $i -lt $Seg; $i++) {
+        [pscustomobject]@{ Hora = ''; Juego = 'PhantomBladeZero'; FPS = [math]::Round($Fps + $r.Next(-6, 7), 1)
+            CPU_C = $(if ($SinTemp) { '' } else { [math]::Round($Cpu + $r.Next(-3, 4), 1) }); GPU_C = $(if ($SinTemp) { '' } else { [math]::Round($Gpu + $r.Next(-2, 3), 1) })
+            GPU_W = 48; GPU_MHz = 1990; GPU_Uso = 92; RAM_GB = 11; Fuente = 'Afterburner'; Freno = $Freno }
+    }
+    return @($filas)
+}
+$conAire = Resumir-Partida (Partida 2520 65 77 75.8)
+Comprobar 'resumen: duración sin el primer minuto' ($conAire.Segundos -eq 2460)
+Comprobar 'resumen: FPS medio cerca de 75,8' ([math]::Abs($conAire.FPS_media - 75.8) -lt 1.5) "($($conAire.FPS_media))"
+$limA = Get-LimiteGPU $acer 3 $null
+$a1 = Aprender-DePartida -Resumen $conAire -Calibracion $null -Perfil $acer -AutoajustePermitido $false -LimiteUsado $limA
+Comprobar 'primera partida guarda la prueba inicial' ($a1.Cambio -and $a1.Calibracion.Sesiones -eq 1 -and $a1.Calibracion.GPU_p95 -ge 77)
+$sinAire = Resumir-Partida (Partida 1800 92 85 72 'si')
+$a2 = Aprender-DePartida -Resumen $sinAire -Calibracion $a1.Calibracion -Perfil $acer -AutoajustePermitido $true -LimiteUsado $limA
+Comprobar 'sin aire acondicionado y con freno: baja el límite' ([double]$a2.Calibracion.FactorGPU -lt $limA.Factor)
+Comprobar 'sin aire: avisa que apagará el turbo' (@($a2.Notas | Where-Object { $_ -match 'turbo' }).Count -eq 1)
+Comprobar 'sin aire: el plan siguiente apaga el turbo' ((Accion (New-PlanOptimizacion -Perfil $acer -Calibracion ([pscustomobject]@{ Sesiones = 2; CPU_p95 = 92; CPU_seg90 = 500; GPU_p95 = 85 })) 'ImpulsoCPU').Parametros.Modo -eq 0)
+$fresca2 = Resumir-Partida (Partida 900 60 66 101)
+$a3 = Aprender-DePartida -Resumen $fresca2 -Calibracion $a1.Calibracion -Perfil $acer -AutoajustePermitido $true -LimiteUsado $limA
+Comprobar 'con margen y permiso: sube el límite' ([double]$a3.Calibracion.FactorGPU -gt $limA.Factor)
+$a4 = Aprender-DePartida -Resumen $fresca2 -Calibracion $a1.Calibracion -Perfil $acer -AutoajustePermitido $false -LimiteUsado $limA
+Comprobar 'sin permiso: no cambia el límite, solo lo sugiere' ($null -eq $a4.Calibracion.FactorGPU -and @($a4.Notas | Where-Object { $_ -match 'Permitir autoajuste' }).Count -eq 1)
+$corta = Aprender-DePartida -Resumen (Resumir-Partida (Partida 120 70 70 90)) -Calibracion $null -Perfil $acer -AutoajustePermitido $true -LimiteUsado $limA
+Comprobar 'partida de 2 min no se usa' (-not $corta.Cambio)
+$nada = Aprender-DePartida -Resumen (Resumir-Partida (Partida 900 0 0 60 -SinTemp)) -Calibracion $null -Perfil $iris -AutoajustePermitido $true -LimiteUsado $null
+Comprobar 'sin sensores no se ajusta' (-not $nada.Cambio)
+$tope = $a1.Calibracion
+for ($i = 0; $i -lt 30; $i++) { $tope = (Aprender-DePartida -Resumen $fresca2 -Calibracion $tope -Perfil $acer -AutoajustePermitido $true -LimiteUsado ([pscustomobject]@{ MHz = 2000; Factor = $(if ($tope.FactorGPU) { $tope.FactorGPU } else { 0.85 }); FrenoC = 80 })).Calibracion }
+Comprobar 'autoajuste nunca pasa del 92 % en laptop' ([double]$tope.FactorGPU -le 0.92)
+Comprobar 'historial limitado a 15 partidas' (@($tope.Historial).Count -eq 15)
+$limSin = Get-LimiteGPU $r3060 3 $null
+$medida = Resumir-Partida (Partida 900 65 74 90)
+Comprobar 'resumen: velocidad de la gráfica con carga' ($medida.GPU_MHzCarga -eq 1990)
+$a5 = Aprender-DePartida -Resumen $medida -Calibracion $null -Perfil $r3060 -AutoajustePermitido $true -LimiteUsado $limSin
+Comprobar 'partida sin tope: aprende la velocidad real' ($a5.Calibracion.GPU_MHzMax -eq 1990 -and @($a5.Notas | Where-Object { $_ -match 'Medí la velocidad' }).Count -eq 1)
+Comprobar 'partida sin tope: el autoajuste no inventa un factor' ($null -eq $a5.Calibracion.FactorGPU)
+Comprobar 'después de medir: el plan pone tope fijo' ((Get-LimiteGPU $r3060 3 $a5.Calibracion).MHz -eq (Redondear-MHz (1990 * 0.92)))
+
+Write-Host '6) Actualizaciones, privacidad y paquete de registro'
+Comprobar 'versión 0.1.0 < v0.2.0' ((Comparar-Version '0.1.0' 'v0.2.0') -eq -1)
+Comprobar 'versión 1.0.0 = v1.0' ((Comparar-Version '1.0.0' 'v1.0') -eq 0)
+Comprobar 'versión 0.10.0 > 0.9.5' ((Comparar-Version '0.10.0' '0.9.5') -eq 1)
+Comprobar 'sin repositorio no consulta GitHub' ($null -eq (Buscar-VersionNueva -Forzar))
+$env:USERNAME = 'RyanPrueba'; $env:COMPUTERNAME = 'LAPTOP-XYZ123'
+$limpio = Quitar-DatosPersonales 'C:\Users\RyanPrueba\AppData en LAPTOP-XYZ123'
+Comprobar 'quita usuario y nombre del equipo' ($limpio -notmatch 'RyanPrueba|LAPTOP-XYZ123') $limpio
+Escribir-Log 'prueba de registro de RyanPrueba en LAPTOP-XYZ123'
+$zip = Crear-PaqueteRegistro $acer (Join-Path $datos 'paquete.zip')
+Comprobar 'paquete creado' (Test-Path $zip)
+$ex = Join-Path $datos 'ex'; Expand-Archive $zip $ex
+$todo = (Get-ChildItem $ex -Recurse -File | ForEach-Object { Get-Content $_.FullName -Raw }) -join ' '
+Comprobar 'paquete sin datos personales' ($todo -notmatch 'RyanPrueba|LAPTOP-XYZ123')
+Comprobar 'paquete incluye equipo y versión' ((Test-Path (Join-Path $ex 'equipo.json')) -and (Test-Path (Join-Path $ex 'version.txt')))
+
+Write-Host '7) Fortnite: sugerir, respaldar, aplicar y volver'
+$ini = Join-Path $datos 'GameUserSettings.ini'
+@('[ScalabilityGroups]', 'sg.ResolutionQuality=100.000000', 'sg.ViewDistanceQuality=3', 'sg.AntiAliasingQuality=3', 'sg.ShadowQuality=3', 'sg.GlobalIlluminationQuality=3',
+  'sg.ReflectionQuality=3', 'sg.PostProcessQuality=3', 'sg.TextureQuality=3', 'sg.EffectsQuality=3', 'sg.FoliageQuality=0', 'sg.ShadingQuality=3', '',
+  '[/Script/FortniteGame.FortGameUserSettings]', 'FrameRateLimit=0.000000', 'bUseVSync=False') | Set-Content $ini -Encoding UTF8
+$sug = Sugerir-Fortnite $acer 3 (Leer-Ini $ini)
+Comprobar 'Fortnite: sombras a Medio en gama de entrada' (@($sug | Where-Object { $_.Clave -eq 'sg.ShadowQuality' -and $_.Nuevo -eq 1 }).Count -eq 1)
+Comprobar 'Fortnite: nunca sube lo que está más bajo (vegetación)' (@($sug | Where-Object { $_.Clave -eq 'sg.FoliageQuality' }).Count -eq 0)
+Comprobar 'Fortnite: límite de FPS a la pantalla más lenta (120, la TV)' (@($sug | Where-Object { $_.Clave -eq 'FrameRateLimit' -and $_.Nuevo -like '120*' }).Count -eq 1)
+$resp = Aplicar-AjustesJuego $ini $sug
+$despues = Leer-Ini $ini
+Comprobar 'Fortnite: respaldo creado antes' ((Get-Content $resp -Raw) -match 'sg.ShadowQuality=3')
+Comprobar 'Fortnite: cambio aplicado' ($despues['ScalabilityGroups|sg.ShadowQuality'] -eq '1' -and $despues['ScalabilityGroups|sg.FoliageQuality'] -eq '0')
+Comprobar 'Fortnite: el resto del archivo intacto' ($despues['/Script/FortniteGame.FortGameUserSettings|bUseVSync'] -eq 'False')
+Comprobar 'Fortnite: gama alta no sugiere bajar nada' (@(Sugerir-Fortnite (Equipo '08-sobremesa-rtx4090') 2 (Leer-Ini $resp)).Count -eq 0)
+
+Write-Host '8) RivaTuner: tope de FPS y vuelta atrás'
+$rt = Join-Path $datos 'Global'
+@('[OSD]', 'EnableOSD=1', '[Framerate]', 'Limit=0', 'LimitDenominator=1', '[Hooking]', 'EnableHooking=1') | Set-Content $rt
+Set-LimiteRTSS $rt 144
+Comprobar 'RTSS: tope escrito' ((Get-LimiteRTSS $rt) -eq 144)
+Set-LimiteRTSS $rt 0
+Comprobar 'RTSS: tope quitado y resto intacto' ((Get-LimiteRTSS $rt) -eq 0 -and (Get-Content $rt -Raw) -match 'EnableHooking=1' -and (Get-Content $rt -Raw) -match 'LimitDenominator=1')
+$rt2 = Join-Path $datos 'Global2'; @('[OSD]', 'EnableOSD=1') | Set-Content $rt2
+Set-LimiteRTSS $rt2 60
+Comprobar 'RTSS: agrega la sección si no existe' ((Get-LimiteRTSS $rt2) -eq 60)
+
+Write-Host '9) Recorrido completo en modo prueba (activar y restaurar)'
+# Un diario real (Game Mode Boost activo de verdad) que las pruebas no deben tocar (0.1.10).
+$diarioReal = Join-Path $datos 'diario.json'
+'{"Version":"real","Inicio":"2026-12-15T19:57:00","Nivel":3,"Cambios":[{"Tipo":"Marca","Hora":"x","Datos":null}]}' | Set-Content $diarioReal -Encoding UTF8
+$Script:SoloPrueba = $true
+foreach ($n in $clases.Keys) {
+    Remove-Item (Join-Path $datos 'diario-prueba.json') -ErrorAction SilentlyContinue
+    $salida = & (Join-Path $app 'ModoJuego.ps1') -Prueba -SinVentana -Simulado (Join-Path $PSScriptRoot "equipos\$n.json") 6>&1
+    $d = Leer-Diario
+    Comprobar "$n activar: diario con cambios" ($d -and @($d.Cambios).Count -ge 3)
+    Comprobar "$n activar: pantalla menciona Game Mode Recovery" ((@($salida) -join ' ') -match 'Game Mode Recovery')
+    # partida simulada de 10 minutos dentro de la sesión
+    Start-Sleep -Milliseconds 1100
+    Partida 600 70 74 90 | Export-Csv (Join-Path $datos ('registros\partida-{0}.csv' -f (Get-Date -Format 'yyyyMMdd-HHmmss'))) -NoTypeInformation -Encoding UTF8
+    $rest = & (Join-Path $app 'RestaurarPC.ps1') -Prueba -SinVentana -Simulado (Join-Path $PSScriptRoot "equipos\$n.json") 6>&1
+    Comprobar "$n restaurar: diario de prueba cerrado" (-not (Test-Path (Join-Path $datos 'diario-prueba.json')))
+    Comprobar "$n restaurar: todo deshecho" ((@($rest) -join ' ') -match 'todo quedó como estaba')
+    Comprobar "$n restaurar: resume la partida" ((@($rest) -join ' ') -match 'Tu partida de PhantomBladeZero: 9 min')
+}
+Comprobar 'modo prueba: el diario real de una activación de verdad queda intacto' ((Get-Content $diarioReal -Raw) -match '"Version":"real"' -and (Get-Content $diarioReal -Raw) -match 'Marca')
+Remove-Item $diarioReal -ErrorAction SilentlyContinue
+ # Orden del diario en la laptop tipo Acer (nivel 3)
+Remove-Item (Join-Path $datos 'diario-prueba.json') -ErrorAction SilentlyContinue
+[void](& (Join-Path $app 'ModoJuego.ps1') -Prueba -SinVentana -Simulado (Join-Path $PSScriptRoot 'equipos\01-acer-nitro-v15-rtx4050.json') 6>&1)
+$tipos = @((Leer-Diario).Cambios | ForEach-Object { $_.Tipo })
+Comprobar 'diario Acer: todos los cambios anotados en orden' ((($tipos | Select-Object -Unique) -join ',') -eq 'AppsCerradas,Registro,Animaciones,IconosEscritorio,Pantalla,Servicios,ModoEnergia,SuspensionUSB,VentiladoresAcer,ImpulsoCPU,PerfilEOS,TopeFPS,Monitor,LimiteGPU,Registrador') ($tipos -join ',')
+Comprobar 'diario Acer: 8 valores de registro con su valor anterior' (@((Leer-Diario).Cambios | Where-Object { $_.Tipo -eq 'Registro' -and $_.Datos.PSObject.Properties.Name -contains 'Existia' }).Count -eq 8)
+[void](& (Join-Path $app 'RestaurarPC.ps1') -Prueba -SinVentana -Simulado (Join-Path $PSScriptRoot 'equipos\01-acer-nitro-v15-rtx4050.json') 6>&1)
+Comprobar 'restaurar sin diario: avisa que no había nada' ((@(& (Join-Path $app 'RestaurarPC.ps1') -Prueba -SinVentana 6>&1) -join ' ') -match 'no estaba activo')
+$salidaAj = & (Join-Path $app 'AjustesTecnicos.ps1') -SoloTexto -Simulado (Join-Path $PSScriptRoot 'equipos\01-acer-nitro-v15-rtx4050.json')
+Comprobar 'Ajustes técnicos: texto del equipo' ((@($salidaAj) -join ' ') -match 'RTX 4050 Laptop GPU .*<- para jugar')
+
+
+Write-Host '10) Salida de video, cierre de apps, monitor y ventiladores (0.1.2)'
+$acerP = Equipo '01-acer-nitro-v15-rtx4050'
+$pp = Get-PlanPantalla $acerP 'auto'
+Comprobar 'laptop duplicada en la TV: juega en la TV (HDMI)' ($pp.Caso -eq 'Externa' -and $pp.Pantalla.Conexion -eq 'HDMI')
+Comprobar 'laptop duplicada en la TV: imagen solo en la TV' ($pp.SoloExterna)
+Comprobar 'laptop duplicada en la TV: sube la TV a 120 Hz' ($pp.HzObjetivo -eq 120 -and $pp.SubirHz -and $pp.Cambia)
+Comprobar 'en Duplicar no adivina la gráfica de cada salida ni sugiere cambiar de salida' (-not $pp.Pantalla.Gpu -and $pp.Pantalla.Duplicada -and @($pp.Sugerencias | Where-Object { $_ -match 'integrada' }).Count -eq 0)
+$soloTv = Get-Content (Join-Path $PSScriptRoot 'equipos\01-acer-nitro-v15-rtx4050.json') -Raw -Encoding UTF8 | ConvertFrom-Json
+$soloTv.Topologia = 8; $soloTv.Pantallas = @($soloTv.Pantallas | Where-Object { $_.Conexion -eq 'HDMI' })
+$tmpTv = Join-Path $datos 'equipo-solo-tv.json'; $soloTv | ConvertTo-Json -Depth 6 | Set-Content $tmpTv -Encoding UTF8
+$ptv = Get-PlanPantalla (Get-PerfilEquipo -Simulado $tmpTv)
+Comprobar 'solo la TV: sale de la NVIDIA y sube a 120 Hz' ($ptv.Pantalla.Gpu -match 'RTX 4050' -and -not $ptv.Pantalla.EnIntegrada -and $ptv.HzObjetivo -eq 120)
+Comprobar 'opción nunca: no cambia las pantallas y manda la más lenta' ((Get-PlanPantalla $acerP 'nunca').SoloExterna -eq $false -and (Get-PlanPantalla $acerP 'nunca').HzObjetivo -eq 120)
+$ext = Equipo '01-acer-nitro-v15-rtx4050'; $ext.Topologia = 4
+Comprobar 'extendida en auto: no la cambia y lo sugiere' (-not (Get-PlanPantalla $ext 'auto').SoloExterna -and @((Get-PlanPantalla $ext 'auto').Sugerencias).Count -eq 1)
+Comprobar 'extendida con siempre: imagen solo en la TV' ((Get-PlanPantalla $ext 'siempre').SoloExterna)
+Comprobar 'el plan de la Acer incluye la acción de pantalla' ((Accion (New-PlanOptimizacion -Perfil $acerP) 'Pantalla') -ne $null)
+$solo = Equipo '09-laptop-solo-pantalla-60a144'
+$ps = Get-PlanPantalla $solo
+Comprobar 'laptop sola a 60 Hz: juega en su pantalla y la sube a 144' ($ps.Caso -eq 'Interna' -and $ps.HzObjetivo -eq 144 -and -not $ps.SoloExterna)
+Comprobar 'laptop sola: tope de FPS según 144 Hz' ((Accion (New-PlanOptimizacion -Perfil $solo) 'TopeFPS').Parametros.FPS -ge 138)
+$mesa = Equipo '06-sobremesa-rtx3060'
+$mesa.Topologia = 8
+$mesa.Pantallas = @([pscustomobject]@{ Nombre = 'Monitor'; Conexion = 'HDMI'; Interna = $false; Ancho = 1920; Alto = 1080; Hz = 60; HzMax = 165; Principal = $true; Gpu = 'Intel UHD 730'; EnIntegrada = $true })
+$pm = Get-PlanPantalla $mesa
+Comprobar 'PC de escritorio: juega en su monitor a 165 Hz' ($pm.Caso -eq 'Monitor' -and $pm.HzObjetivo -eq 165)
+Comprobar 'PC de escritorio con el monitor en la placa base: avisa' (@($pm.Avisos | Where-Object { $_ -match 'placa base' }).Count -eq 1)
+$mesa.Pantallas[0].Gpu = 'NVIDIA GeForce RTX 3060'; $mesa.Pantallas[0].EnIntegrada = $false
+Comprobar 'PC de escritorio con el monitor en la tarjeta: sin aviso' (@((Get-PlanPantalla $mesa).Avisos).Count -eq 0)
+Comprobar 'equipo sin detalle de pantallas: sin plan de pantalla' ($null -eq (Get-PlanPantalla (Equipo '05-sobremesa-gtx1650-8gb')))
+Comprobar 'tipo de conexión HDMI' ((Get-TipoConexion 5) -eq 'HDMI')
+Comprobar 'tipo de conexión DisplayPort' ((Get-TipoConexion 10) -eq 'DisplayPort')
+
+Comprobar 'Afterburner: atajo * sin modificadores' ((Get-TeclaMonitorDeCfg @('[Settings]', 'OSDToggleHotkey=0000006A')).Vk -eq 0x6A)
+Comprobar 'Afterburner: atajo como lo escribe Afterburner (con h al final)' ((Get-TeclaMonitorDeCfg @('[Settings]', 'Profile1Hotkey = 00000000h', 'OSDToggleHotkey = 0000006Ah', 'OSDOnHotkey = 00000000h')).Vk -eq 0x6A)
+Comprobar 'Afterburner: atajo con Ctrl no se pulsa' ($null -eq (Get-TeclaMonitorDeCfg @('OSDToggleHotkey=0002006A')))
+Comprobar 'Afterburner: sin atajo' ($null -eq (Get-TeclaMonitorDeCfg @('[Settings]', 'Skin=default')))
+Comprobar 'nombre de la tecla F11' ((Get-NombreTecla 0x7A) -eq 'F11')
+$osd = Set-ValorEnableOSD @('[OSD]', 'EnableOSD=0', 'Otra=1') 1
+Comprobar 'RivaTuner: enciende el monitor sin tocar lo demás' ((Get-ValorEnableOSD $osd.Lineas) -eq 1 -and $osd.Habia -and ($osd.Lineas -join ',') -match 'Otra=1')
+Comprobar 'ventiladores: dentro del objetivo no cambia' ((Get-PctVentilador 80 6000) -eq 80)
+Comprobar 'ventiladores: nunca pasa del 92 %' ((Get-PctVentilador 90 3000) -eq 92)
+Comprobar 'ventiladores: baja si van muy rápido' ((Get-PctVentilador 90 7000) -lt 90)
+
+$procs = @([pscustomobject]@{ ProcessId = 10; ParentProcessId = 1; Name = 'claude.exe' }, [pscustomobject]@{ ProcessId = 20; ParentProcessId = 10; Name = 'cmd.exe' },
+           [pscustomobject]@{ ProcessId = 30; ParentProcessId = 20; Name = 'powershell.exe' }, [pscustomobject]@{ ProcessId = 40; ParentProcessId = 10; Name = 'node.exe' })
+Comprobar 'cadena propia: Modo Juego y sus padres' ((@(Get-CadenaPropia $procs 30) -join ',') -eq '30,20,10,1')
+Comprobar 'consolas de Claude: sin la cadena propia' ((@(Get-Descendientes $procs @(10) @(30, 20) 'claude.exe') -join ',') -eq '40')
+Comprobar 'app de la Tienda: familia del paquete' ((Get-FamiliaPaquete 'C:\Program Files\WindowsApps\Claude_1.0.0_x64__pzs8sxrjxfjjc\app\claude.exe') -eq 'Claude_pzs8sxrjxfjjc')
+Comprobar 'documento sin guardar (asterisco en el título)' ((Test-SinGuardar '*Sin título - Bloc de notas') -and -not (Test-SinGuardar 'Informe - Word'))
+Guardar-Calibracion ([pscustomobject]@{ Sesiones = 1; CPU_p95 = 0; GPU_p95 = 83 })
+Comprobar 'calibración de antes de la 0.1.2 se ignora' ($null -eq (Leer-Calibracion))
+Guardar-Calibracion ([pscustomobject]@{ Formato = 3; Sesiones = 1; CPU_p95 = 70; GPU_p95 = 78 })
+Comprobar 'calibración nueva se usa' ((Leer-Calibracion).GPU_p95 -eq 78)
+Remove-Item (Get-RutaDatos 'calibracion.json') -ErrorAction SilentlyContinue
+Comprobar 'línea correcta en la ventana' ((Format-Linea 'Hecho' 'ok') -eq '  [OK] Hecho')
+Comprobar 'línea con aviso en la ventana' ((Format-Linea 'Ojo' 'aviso') -eq '  [!]  Ojo')
+
+Write-Host '11) Límite de la gráfica, permiso guardado, accesos y ventana fluida (0.1.4)'
+$planAcer = New-PlanOptimizacion -Perfil $acer -Nivel 3
+$ids = @($planAcer.Acciones | ForEach-Object { $_.Id })
+Comprobar 'Afterburner se abre antes de poner el límite de la gráfica' ([array]::IndexOf($ids, 'Monitor') -lt [array]::IndexOf($ids, 'LimiteGPU'))
+$gd = Nuevo-Guardian ([pscustomobject]@{ LimiteMHz = 2010 })
+$r1 = @(1..5 | ForEach-Object { Paso-Guardian $gd 2000 2010 })
+Comprobar 'guardián: dentro del límite no hace nada' (@($r1 | Where-Object { $_ }).Count -eq 0)
+$r2 = @(Paso-Guardian $gd 2600 2010; Paso-Guardian $gd 2650 2010; Paso-Guardian $gd 2700 2010)
+Comprobar 'guardián: 3 s por encima del límite lo vuelve a poner' ((-not $r2[0]) -and (-not $r2[1]) -and $r2[2] -and $gd.Repuestos -eq 1)
+$r3 = @(1..10 | ForEach-Object { Paso-Guardian $gd 2700 2010 })
+Comprobar 'guardián: espera 10 s antes de volver a mirar' (@($r3 | Where-Object { $_ }).Count -eq 0)
+Comprobar 'guardián: un pico suelto no cuenta' (-not (Paso-Guardian $gd 2700 2010) -and -not (Paso-Guardian $gd 2000 2010) -and -not (Paso-Guardian $gd 2700 2010))
+Comprobar 'guardián: margen de 60 MHz' (-not (Paso-Guardian (Nuevo-Guardian ([pscustomobject]@{ LimiteMHz = 2010 })) 2060 2010))
+Comprobar 'guardián: sin límite no vigila' (-not (Nuevo-Guardian ([pscustomobject]@{ LimiteMHz = 0 })).Activo)
+Comprobar 'guardián: lectura vacía no cuenta' (-not (Paso-Guardian (Nuevo-Guardian ([pscustomobject]@{ LimiteMHz = 2010 })) '' 2010))
+$rota = @(Partida 1000 66 81 70.8 | ForEach-Object { $_.GPU_MHz = 2505; $_ })
+$aRota = Aprender-DePartida -Resumen (Resumir-Partida $rota) -Calibracion $null -Perfil $acer -AutoajustePermitido $true -LimiteUsado $limA
+Comprobar 'partida con el límite roto no se usa para calibrar' ((-not $aRota.Cambio) -and @($aRota.Notas | Where-Object { $_ -match 'por encima de su límite' }).Count -eq 1)
+Guardar-Calibracion ([pscustomobject]@{ Formato = 2; Sesiones = 1; CPU_p95 = 69; GPU_p95 = 81.6 })
+Comprobar 'calibración de la 0.1.3 (límite roto) se ignora' ($null -eq (Leer-Calibracion))
+Remove-Item (Get-RutaDatos 'calibracion.json') -ErrorAction SilentlyContinue
+Comprobar 'límite vuelve a 2010 MHz sin calibración' ((Get-LimiteGPU $acer 3 $null).MHz -eq 2010)
+$argT = Get-ArgumentosTarea 'C:\Program Files\ModoJuegoB\app\ModoJuego.ps1' 'C:\Users\x\AppData\Local\ModoJuegoB'
+Comprobar 'tarea: abre el script instalado con permisos y oculto' ($argT -match '-WindowStyle Hidden' -and $argT -match '-File "C:\\Program Files\\ModoJuegoB\\app\\ModoJuego\.ps1"' -and $argT -match '-Elevado -DesdeTarea')
+Comprobar 'tarea: usa la carpeta de datos del usuario' ($argT -match '-Datos "C:\\Users\\x\\AppData\\Local\\ModoJuegoB"')
+Comprobar 'tareas: solo Activar y Restaurar' ((@($Script:TareasMJB.Keys | Sort-Object) -join ',') -eq 'Activar,Restaurar')
+$h1 = Get-HuellaApp $app
+Comprobar 'huella de la app estable' ($h1.Length -eq 64 -and $h1 -eq (Get-HuellaApp $app))
+$tmpApp = Join-Path $datos 'copia-app'; Copy-Item $app $tmpApp -Recurse
+Add-Content (Join-Path $tmpApp 'version.json') ' '
+Comprobar 'huella cambia si cambia un archivo' ((Get-HuellaApp $tmpApp) -ne $h1)
+Remove-Item $tmpApp -Recurse -Force
+Comprobar 'sin Windows: permiso no guardado' ((Get-EstadoPermiso) -eq 'No')
+Guardar-Arranque 'Activar' 4
+Comprobar 'arranque: la tarea recibe el nivel' ((Leer-Arranque 'Activar').Nivel -eq 4)
+Comprobar 'arranque: se usa una sola vez' ($null -eq (Leer-Arranque 'Activar'))
+Guardar-Arranque 'Activar' 4
+Comprobar 'arranque: de otra tarea no se usa' ($null -eq (Leer-Arranque 'Restaurar'))
+Comprobar 'acceso: reconoce el .bat de esta carpeta' ((Get-AccesoNuestro 'C:\Claude Dev\ModoJuegoB\Modo Juego.bat' 'C:\Claude Dev\ModoJuegoB').Clave -eq 'Activar')
+Comprobar 'acceso: mayúsculas no importan' ((Get-AccesoNuestro 'C:\Claude Dev\ModoJuegoB\RESTAURAR PC.BAT' 'C:\Claude Dev\ModoJuegoB\').Clave -eq 'Restaurar')
+Comprobar 'acceso: el .bat de la versión A no se toca' ($null -eq (Get-AccesoNuestro 'C:\Claude Dev\ModoJuego\Restaurar PC.bat' 'C:\Claude Dev\ModoJuegoB'))
+Comprobar 'acceso: abre PowerShell oculto' ((Get-ArgumentosAcceso 'C:\x\app\ModoJuego.ps1') -eq '-NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File "C:\x\app\ModoJuego.ps1"')
+$vSin = New-VentanaProgreso 'Prueba' '' -SinVentana
+$Script:pasosVistos = @()
+$resT = @(Ejecutar-Trabajo $vSin 'Restaurar-Todo' @{ Prueba = $true } @{ AlTerminarPaso = { param($p) $Script:pasosVistos += $p.Tipo } })
+Comprobar 'trabajo sin ventana: corre igual que antes' ($resT.Count -ge 1 -and $resT[0].Tipo -eq 'Nada')
+Comprobar 'módulos del trabajo en segundo plano existen' (@($Script:ModulosMJB | Where-Object { -not (Test-Path (Join-Path $app "$_.ps1")) }).Count -eq 0)
+
+Write-Host '12) Lo que pasa de la versión A a la B (0.1.4)'
+$eAcer = @($planAcer.Acciones | Where-Object { $_.Id -eq 'Energia' })[0]
+$iAcer = @($planAcer.Acciones | Where-Object { $_.Id -eq 'ImpulsoCPU' })[0]
+Comprobar 'turbo apagado: modo Equilibrado, no Mejor rendimiento' ($eAcer.Parametros.Modo -eq 'Equilibrado')
+Comprobar 'turbo apagado: tope del 99 % en el texto' ($iAcer.Parametros.Modo -eq 0 -and $iAcer.Texto -match '99 %')
+$rtx4090 = Leer-Json (Join-Path $PSScriptRoot 'equipos\08-sobremesa-rtx4090.json')
+$e4090 = @((New-PlanOptimizacion -Perfil $rtx4090 -Nivel 3).Acciones | Where-Object { $_.Id -eq 'Energia' })[0]
+Comprobar 'sobremesa sin turbo apagado: no usa Equilibrado' ($e4090 -and $e4090.Parametros.Modo -ne 'Equilibrado')
+[void](& (Join-Path $app 'ModoJuego.ps1') -Prueba -SinVentana -Simulado (Join-Path $PSScriptRoot 'equipos\01-acer-nitro-v15-rtx4050.json') 6>&1)
+$imp = @((Leer-Diario).Cambios | Where-Object { $_.Tipo -eq 'ImpulsoCPU' })[0]
+Comprobar 'turbo: anota el tope anterior del procesador para devolverlo' ($imp -and $null -ne $imp.Datos.AntesMax)
+Comprobar 'servicios y USB quedan anotados' (@((Leer-Diario).Cambios | Where-Object { $_.Tipo -in 'Servicios', 'SuspensionUSB', 'Animaciones' }).Count -eq 3)
+$restAcer = @(Restaurar-Todo -Prueba)
+Comprobar 'restaurar: deshace animaciones, USB y servicios' (@($restAcer | Where-Object { $_.Tipo -in 'Servicios', 'SuspensionUSB', 'Animaciones' -and $_.Ok }).Count -eq 3)
+$plan1 = New-PlanOptimizacion -Perfil $acer -Nivel 1
+Comprobar 'nivel 1: sin cambios visuales ni servicios' (-not (Accion $plan1 'Visual') -and -not (Accion $plan1 'Servicios'))
+Comprobar 'nivel 1: registrador sin vigilante' (-not (Accion $plan1 'Registrador').Parametros.Vigilar)
+Comprobar 'nivel 3 Acer: vigilante con gráfica dedicada' ((Accion $planAcer 'Registrador').Parametros.Vigilar -and (Accion $planAcer 'Registrador').Parametros.Hibrida)
+$pIris3 = New-PlanOptimizacion -Perfil $iris -Nivel 3
+Comprobar 'pausar servicios no obliga a pedir administrador' ((Accion $pIris3 'Servicios') -and -not $pIris3.RequiereAdmin)
+Comprobar 'tienda: juego de Steam cierra Epic' ((Get-TiendaSobrante 'C:\Steam\steamapps\common\PBZ\pbz.exe' @()) -eq 'EpicGamesLauncher')
+Comprobar 'tienda: juego de Epic cierra Steam' ((Get-TiendaSobrante 'D:\Epic Games\Fortnite\FortniteClient.exe' @()) -eq 'steam')
+Comprobar 'tienda: no cierra la de otro juego abierto' ($null -eq (Get-TiendaSobrante 'C:\Steam\steamapps\common\PBZ\pbz.exe' @('D:\Epic Games\Fortnite\FortniteClient.exe')))
+Comprobar 'tienda: juego de otro sitio no cierra nada' ($null -eq (Get-TiendaSobrante 'C:\Juegos\x.exe' @()))
+$vg = Nuevo-Vigilante
+$disp = @(1..8 | ForEach-Object { Paso-Vigilante $vg 'C:\j.exe' })
+Comprobar 'vigilante: actúa una vez a los 5 s de juego' (@($disp | Where-Object { $_ }).Count -eq 1 -and $disp[4])
+[void](Paso-Vigilante $vg '')
+$disp2 = @(1..6 | ForEach-Object { Paso-Vigilante $vg 'C:\j.exe' })
+Comprobar 'vigilante: el mismo juego no se toca dos veces' (@($disp2 | Where-Object { $_ }).Count -eq 0)
+$disp3 = @(1..4 | ForEach-Object { Paso-Vigilante $vg 'C:\launcher.exe' }) + @(Paso-Vigilante $vg '')
+Comprobar 'vigilante: un programa de pocos segundos no cuenta' (@($disp3 | Where-Object { $_ }).Count -eq 0)
+Comprobar '1 % bajos: promedio del peor 1 %' ((Media-PeorPorCiento ([double[]]((1..200) | ForEach-Object { $_ })) 1) -eq 1.5)
+$filasMin = @(1..300 | ForEach-Object { [pscustomobject]@{ Juego = 'x'; FPS = $(if ($_ -le 60) { 5 } else { 80 }); CPU_C = 70; GPU_C = 70; GPU_W = 80; GPU_MHz = 1900; GPU_Uso = 95; Freno = ''; CPU_Uso = 40; VRAM_MB = 5000 } })
+$rMin = Resumir-Partida $filasMin
+Comprobar 'resumen: el primer minuto de cargas no cuenta' ($rMin.Segundos -eq 240 -and $rMin.FPS_1bajo -eq 80)
+Comprobar 'resumen: uso del procesador y memoria de la gráfica' ($rMin.CPU_uso_media -eq 40 -and $rMin.VRAM_max -eq 5000)
+Comprobar 'temperaturas imposibles (más de 110 °C) se descartan' ($null -eq (Limpiar-Temperatura 111) -and (Limpiar-Temperatura 95) -eq 95)
+$gAB = Elegir-GPUAfterburner @([pscustomobject]@{ Nombre = 'GPU2 temperature'; Valor = 70 }, [pscustomobject]@{ Nombre = 'GPU2 memory usage'; Valor = 4321 })
+Comprobar 'Afterburner: lee la memoria usada de la gráfica' ($gAB['memory usage'] -eq 4321)
+Comprobar 'restaurar del juego sin cambios: nada que hacer' ((Restaurar-CambiosJuego) -eq '')
+Comprobar 'recorte de memoria con su propio nombre (ya no choca con Telemetria)' ((Get-Command Cargar-Recorte -ErrorAction SilentlyContinue) -and ((Get-Command Cargar-Memoria).ScriptBlock.File -match 'Telemetria'))
+
+Write-Host '13) Sin ventana al abrir y logros de Epic (0.1.5)'
+$cmdC = Get-ComandoOculto '-NoProfile -File "C:\x\app\ModoJuego.ps1"' 'C:\Windows\System32\conhost.exe'
+Comprobar 'lanzador oculto: conhost --headless con PowerShell' ($cmdC.Programa -match 'conhost\.exe$' -and $cmdC.Argumentos -match '^--headless "?[^ ]*powershell\.exe"? -NoProfile -File')
+$cmdP = Get-ComandoOculto '-NoProfile' $null
+Comprobar 'lanzador oculto: sin conhost, PowerShell directo' ($cmdP.Programa -match 'powershell\.exe$' -and $cmdP.Argumentos -eq '-NoProfile')
+Comprobar 'acceso antiguo con PowerShell directo se reconoce' ((Get-AccesoAntiguo 'C:\Windows\System32\WindowsPowerShell\v1.0\powershell.exe' '-NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File "C:\Claude Dev\ModoJuegoB\app\ModoJuego.ps1"' 'C:\Claude Dev\ModoJuegoB').Clave -eq 'Activar')
+Comprobar 'acceso de la versión A no se toca' ($null -eq (Get-AccesoAntiguo 'C:\Windows\System32\WindowsPowerShell\v1.0\powershell.exe' '-File "C:\Claude Dev\ModoJuego\ModoJuego.ps1"' 'C:\Claude Dev\ModoJuegoB'))
+Comprobar 'acceso ya con conhost no se rehace' ($null -eq (Get-AccesoAntiguo 'C:\Windows\System32\conhost.exe' '--headless powershell.exe -File "C:\Claude Dev\ModoJuegoB\app\ModoJuego.ps1"' 'C:\Claude Dev\ModoJuegoB'))
+$pEOS = Accion $planAcer 'PerfilEOS'
+Comprobar 'Epic: perfil de RivaTuner antes del tope de FPS' ($pEOS -and [array]::IndexOf($ids, 'PerfilEOS') -lt [array]::IndexOf($ids, 'TopeFPS') -and $pEOS.Opcional)
+$planIds = @((New-PlanOptimizacion -Perfil $acer -Nivel 3).Acciones | ForEach-Object { $_.Id })
+Comprobar 'Epic: perfil antes del tope en el plan nuevo' ([array]::IndexOf($planIds, 'PerfilEOS') -lt [array]::IndexOf($planIds, 'TopeFPS') -and [array]::IndexOf($planIds, 'PerfilEOS') -ge 0)
+Comprobar 'Epic: con tope de FPS no reinicia RivaTuner dos veces' (-not (Accion (New-PlanOptimizacion -Perfil $acer -Nivel 3) 'PerfilEOS').Parametros.Reiniciar)
+Comprobar 'Epic: sin RivaTuner no hay perfil' (-not (Accion (New-PlanOptimizacion -Perfil $iris -Nivel 3) 'PerfilEOS'))
+Comprobar 'perfil nuevo: solo apaga la detección' ((Get-TextoPerfilSinGancho '') -eq "[Hooking]`r`nEnableHooking=0`r`n")
+$conOtro = Get-TextoPerfilSinGancho "[Hooking]`r`nEnableHooking=2`r`n[OSD]`r`nEnableOSD=1"
+Comprobar 'perfil existente: cambia solo EnableHooking' ($conOtro -match 'EnableHooking=0' -and $conOtro -notmatch 'EnableHooking=2' -and $conOtro -match 'EnableOSD=1')
+$sinSec = Get-TextoPerfilSinGancho "[OSD]`r`nEnableOSD=1"
+Comprobar 'perfil existente sin sección Hooking: la agrega' ($sinSec -match '\[Hooking\]\r\nEnableHooking=0' -and $sinSec -match 'EnableOSD=1')
+
+Write-Host '14) Tecla del monitor, RivaTuner antes de Afterburner e iconos del escritorio (0.1.6)'
+$ids6 = @((New-PlanOptimizacion -Perfil $acer -Nivel 3).Acciones | ForEach-Object { $_.Id })
+Comprobar 'RivaTuner listo antes de abrir Afterburner (tope y perfil de Epic antes del monitor)' ([array]::IndexOf($ids6, 'TopeFPS') -lt [array]::IndexOf($ids6, 'Monitor') -and [array]::IndexOf($ids6, 'PerfilEOS') -lt [array]::IndexOf($ids6, 'Monitor'))
+Comprobar 'Afterburner sigue antes del límite de la gráfica' ([array]::IndexOf($ids6, 'Monitor') -lt [array]::IndexOf($ids6, 'LimiteGPU'))
+Comprobar 'tecla: Insert por su nombre' ((Get-VkDeTecla 'Insert') -eq 0x2D)
+Comprobar 'tecla: * de configuraciones antiguas' ((Get-VkDeTecla '*') -eq 0x6A)
+Comprobar 'tecla: vacía = la de Afterburner' ((Get-VkDeTecla '') -eq 0)
+Comprobar 'tecla: todas las ofrecidas tienen nombre y vuelven a su código' (@($Script:TeclasMonitor | Where-Object { (Get-VkDeTecla (Get-NombreTecla $_)) -ne $_ }).Count -eq 0)
+$cfgT = Set-TeclaEnCfg @('[Settings]', 'OSDToggleHotkey=0000006Ah', 'OSDOnHotkey=00000000h') 0x2D
+Comprobar 'cfg de Afterburner: cambia solo la tecla de mostrar/ocultar (Insert como la guarda Afterburner)' ($cfgT.Habia -and $cfgT.Antes -eq '0000006A' -and $cfgT.Lineas[1] -eq 'OSDToggleHotkey=0008002Dh' -and $cfgT.Lineas[2] -eq 'OSDOnHotkey=00000000h')
+Comprobar 'cfg de Afterburner: * sin marca de extendida' ((Set-TeclaEnCfg @('OSDToggleHotkey=00000000h') 0x6A).Lineas[0] -eq 'OSDToggleHotkey=0000006Ah')
+Comprobar 'cfg de Afterburner: al restaurar devuelve el valor tal cual' ((Set-TeclaEnCfg @('OSDToggleHotkey=0008002Dh') 0x2D -Crudo).Lineas[0] -eq 'OSDToggleHotkey=0000002Dh')
+$tIns = Get-TeclaMonitorDeCfg @('OSDToggleHotkey=0008002Dh')
+Comprobar 'Afterburner: Insert guardado desde su ventana (0008002D) se lee como Insert extendido' ($tIns.Vk -eq 0x2D -and $tIns.Ext -and $tIns.Nombre -eq 'Insert')
+$tNum = Get-TeclaMonitorDeCfg @('OSDToggleHotkey=0000002Dh')
+Comprobar 'Afterburner: 0000002D es el Ins del teclado numérico' ($tNum.Vk -eq 0x2D -and -not $tNum.Ext -and $tNum.Nombre -match 'numérico')
+Comprobar 'Afterburner: atajo con Mayús y extendida no se pulsa' ($null -eq (Get-TeclaMonitorDeCfg @('OSDToggleHotkey=0009002Dh')))
+$rep = Get-AtajosRepetidos @('OSDToggleHotkey=0008002Dh', 'OSDServerBlockHotkey=0008002Dh', 'OSDOnHotkey=00000000h') ([uint32]0x0008002D)
+Comprobar 'Afterburner: avisa si Insert también está en otro atajo' ($rep.Count -eq 1 -and $rep[0] -eq 'OSDServerBlockHotkey')
+Comprobar 'Afterburner: valor de Insert = 0008002D' ((Get-ValorAtajoAfterburner 0x2D) -eq [uint32]0x0008002D)
+Comprobar 'cfg sin la línea: no inventa nada' (-not (Set-TeclaEnCfg @('[Settings]') 0x2D).Habia)
+Comprobar 'Insert se pulsa como tecla extendida (no como el 0 del teclado numérico)' ((Es-TeclaExtendida 0x2D) -and -not (Es-TeclaExtendida 0x6A))
+$cfgElegida = [pscustomobject]@{ PantallaExterna = 'auto'; CerrarClaude = $true; Ventiladores = $true; TeclaMonitor = 'Insert' }
+Comprobar 'plan: la tecla elegida aparece en el paso del monitor' ((Accion (New-PlanOptimizacion -Perfil $acer -Nivel 3 -Config $cfgElegida) 'Monitor').Texto -match 'tecla Insert')
+Comprobar 'iconos: se guardan antes de pasar a solo TV' ([array]::IndexOf($ids6, 'IconosEscritorio') -ge 0 -and [array]::IndexOf($ids6, 'IconosEscritorio') -lt [array]::IndexOf($ids6, 'Pantalla'))
+$cfgNunca = [pscustomobject]@{ PantallaExterna = 'nunca'; CerrarClaude = $true; Ventiladores = $true; TeclaMonitor = '' }
+Comprobar 'iconos: si no cambian las pantallas no hace falta' (-not (Accion (New-PlanOptimizacion -Perfil $acer -Nivel 3 -Config $cfgNunca) 'IconosEscritorio'))
+$guard = @([pscustomobject]@{ Nombre = 'Fortnite'; X = 10; Y = 20 }, [pscustomobject]@{ Nombre = 'Nota'; X = 10; Y = 120 }, [pscustomobject]@{ Nombre = 'Nota'; X = 10; Y = 220 }, [pscustomobject]@{ Nombre = 'Borrado'; X = 5; Y = 5 })
+$act = @([pscustomobject]@{ Nombre = 'Nota'; Indice = 0; X = 300; Y = 20 }, [pscustomobject]@{ Nombre = 'Fortnite'; Indice = 1; X = 10; Y = 20 }, [pscustomobject]@{ Nombre = 'Nota'; Indice = 2; X = 300; Y = 120 }, [pscustomobject]@{ Nombre = 'Nuevo'; Indice = 3; X = 1; Y = 1 })
+$movs = @(Get-MovimientosIconos $guard $act)
+Comprobar 'iconos: mueve solo los que cambiaron, en orden si el nombre se repite' ($movs.Count -eq 2 -and $movs[0].Indice -eq 0 -and $movs[0].Y -eq 120 -and $movs[1].Indice -eq 2 -and $movs[1].Y -eq 220)
+Comprobar 'iconos: sin datos guardados no mueve nada' (@(Get-MovimientosIconos @() $act).Count -eq 0)
+
+Write-Host '15) Nombre público Game Mode Boost (0.1.7)'
+Comprobar 'nombre de la app: Game Mode Boost' ((Get-NombreApp) -eq 'Game Mode Boost')
+Comprobar 'acceso: reconoce el .bat nuevo' ((Get-AccesoNuestro 'C:\Claude Dev\ModoJuegoB\Game Mode Boost.bat' 'C:\Claude Dev\ModoJuegoB').Clave -eq 'Activar')
+Comprobar 'accesos: los tres llevan el nombre nuevo' ((@($Script:AccesosMJB | ForEach-Object { $_.Nombre }) -join ',') -eq 'Game Mode Boost,Game Mode Recovery,Game Mode Settings')
+Comprobar 'accesos: recuerdan su nombre anterior para renombrarse' (@($Script:AccesosMJB | Where-Object { $_.Antes -like '* B' }).Count -eq 3)
+Comprobar 'los tres .bat existen con el nombre nuevo' (@($Script:AccesosMJB | Where-Object { Test-Path (Join-Path (Split-Path $PSScriptRoot -Parent) $_.Bat) }).Count -eq 3)
+Comprobar 'acceso: reconoce los .bat de la 0.1.6' ((Get-AccesoNuestro 'C:\Claude Dev\ModoJuegoB\Ajustes tecnicos.bat' 'C:\Claude Dev\ModoJuegoB').Clave -eq 'Ajustes')
+
+
+Write-Host '16) Epic en paz y RivaTuner fuera de sus juegos (0.1.8)'
+Comprobar 'EpicWebHelper ya no baja de prioridad' ($Script:PrioridadBaja -notcontains 'EpicWebHelper')
+Comprobar 'la superposición de Epic nunca se cierra' ($Script:NoCerrar -contains 'EOSOverlayRenderer-Win64-Shipping' -and $Script:NoCerrar -contains 'EpicWebHelper')
+Comprobar 'juego de Epic: el ejecutable -Shipping cuenta' (Es-ExeDeJuegoEpic 'FortniteClient-Win64-Shipping.exe')
+Comprobar 'juego de Epic: deja fuera lanzador, errores e instaladores' (-not (Es-ExeDeJuegoEpic 'FortniteLauncher.exe') -and -not (Es-ExeDeJuegoEpic 'CrashReportClient.exe') -and -not (Es-ExeDeJuegoEpic 'UE4PrereqSetup_x64.exe') -and -not (Es-ExeDeJuegoEpic 'EOSOverlayRenderer-Win64-Shipping.exe') -and -not (Es-ExeDeJuegoEpic 'leeme.txt'))
+$manis = @([pscustomobject]@{ InstallLocation = 'C:\Juegos\Fortnite'; LaunchExecutable = 'FortniteGame/Binaries/Win64/FortniteLauncher.exe'; ExtraExes = @('FortniteClient-Win64-Shipping.exe') },
+           [pscustomobject]@{ InstallLocation = 'C:\Juegos\Otro'; LaunchExecutable = 'Otro.exe'; ExtraExes = @() },
+           [pscustomobject]@{ InstallLocation = 'C:\Juegos\Otro2'; LaunchExecutable = 'Otro.exe'; ExtraExes = @() })
+$exes = @(Get-ExesJuegosEpic $manis)
+Comprobar 'manifiestos de Epic: juegos sin repetir y sin el lanzador' (($exes -join ',') -eq 'FortniteClient-Win64-Shipping.exe,Otro.exe') ($exes -join ',')
+Comprobar 'opción apagada: el plan solo cuida la superposición' (-not (Accion (New-PlanOptimizacion -Perfil $acer -Nivel 3) 'PerfilEOS').Parametros.FueraEpic)
+$cfgEpic = [pscustomobject]@{ PantallaExterna = 'auto'; CerrarClaude = $true; Ventiladores = $true; TeclaMonitor = ''; RTSSFueraEpic = $true }
+$aEpic = Accion (New-PlanOptimizacion -Perfil $acer -Nivel 3 -Config $cfgEpic) 'PerfilEOS'
+Comprobar 'opción encendida: el plan lo dice y avisa que no hay monitor' ($aEpic.Parametros.FueraEpic -and $aEpic.Texto -match 'juegos de Epic' -and $aEpic.Texto -match 'monitor')
+Comprobar 'opción encendida: se anota cada perfil para que Recovery lo deshaga' (@(Get-ProgramasSinRTSS $aEpic -Prueba).Count -eq 2)
+Comprobar 'opción apagada por defecto en la configuración' ((Leer-Config).RTSSFueraEpic -eq $false)
+
+
+Write-Host '17) Juegos de Epic sin manifiestos (0.1.9)'
+$pfAntes = $env:ProgramFiles
+$pfPrueba = Join-Path ([IO.Path]::GetTempPath()) ('mjb-pf-' + [guid]::NewGuid().ToString('N'))
+$win64 = Join-Path $pfPrueba (Join-Path 'Epic Games' (Join-Path 'PBZ' (Join-Path 'ProjectPBZ' (Join-Path 'Binaries' 'Win64'))))
+New-Item -ItemType Directory -Force $win64 | Out-Null
+New-Item -ItemType Directory -Force (Join-Path $pfPrueba (Join-Path 'Epic Games' (Join-Path 'PBZ' '.egstore'))) | Out-Null
+New-Item -ItemType Directory -Force (Join-Path $pfPrueba (Join-Path 'Epic Games' 'Launcher')) | Out-Null
+Set-Content (Join-Path $win64 'ProjectPBZ-Win64-Shipping.exe') 'x'
+Set-Content (Join-Path $win64 'CrashReportClient.exe') 'x'
+$env:ProgramFiles = $pfPrueba
+try { $exesCarpeta = @(Get-ExesJuegosEpic @(Get-ManifiestosEpic)) } finally { $env:ProgramFiles = $pfAntes; Remove-Item $pfPrueba -Recurse -Force -ErrorAction SilentlyContinue }
+Comprobar 'sin manifiestos: encuentra el juego por su carpeta de Epic Games' ($exesCarpeta -contains 'ProjectPBZ-Win64-Shipping.exe' -and $exesCarpeta -notcontains 'CrashReportClient.exe') ($exesCarpeta -join ',')
+
+Write-Host '18) Afterburner fuera de la tarea programada (0.1.10)'
+$codMonitor = Get-Content (Join-Path $app 'Monitor.ps1') -Raw
+$codAcciones = Get-Content (Join-Path $app 'Acciones.ps1') -Raw
+Comprobar 'Afterburner se abre por WMI, como la versión A' ($codMonitor -match 'Abrir-Desligado \$ab' -and $codMonitor -match 'Win32_Process')
+Comprobar 'RivaTuner también se reinicia fuera de la tarea' ($codAcciones -match 'Abrir-Desligado \$Perfil\.Herramientas\.RTSS')
+Comprobar 'si WMI falla, se abre de la forma normal' ($codMonitor -match 'Start-Process -FilePath \$Programa')
+
+Write-Host '19) Pantalla de juegos de Unreal según Boost (0.1.11)'
+$laAntes = $env:LOCALAPPDATA; $pfAntes2 = $env:ProgramFiles
+$tmpUE = Join-Path ([IO.Path]::GetTempPath()) ('mjb-ue-' + [guid]::NewGuid().ToString('N'))
+$env:LOCALAPPDATA = Join-Path $tmpUE 'local'; $env:ProgramFiles = Join-Path $tmpUE 'pf'
+try {
+    $w64 = Join-Path $env:ProgramFiles (Join-Path 'Epic Games' (Join-Path 'PBZ' (Join-Path 'ProjectPBZ' (Join-Path 'Binaries' 'Win64'))))
+    New-Item -ItemType Directory -Force $w64 | Out-Null
+    New-Item -ItemType Directory -Force (Join-Path $env:ProgramFiles (Join-Path 'Epic Games' (Join-Path 'PBZ' '.egstore'))) | Out-Null
+    Set-Content (Join-Path $w64 'ProjectPBZ-Win64-Shipping.exe') 'x'
+    $iniDir = Join-Path $env:LOCALAPPDATA (Join-Path 'ProjectPBZ' (Join-Path 'Saved' (Join-Path 'Config' 'Windows')))
+    New-Item -ItemType Directory -Force $iniDir | Out-Null
+    $ini = Join-Path $iniDir 'GameUserSettings.ini'
+    $orig = "[/Script/Engine.GameUserSettings]`r`nResolutionSizeX=2560`r`nResolutionSizeY=1440`r`nLastUserConfirmedResolutionSizeX=2560`r`nLastUserConfirmedResolutionSizeY=1440`r`nFullscreenMode=0`r`nLastConfirmedFullscreenMode=0`r`nPreferredFullscreenMode=0`r`nFrameRateLimit=0.000000`r`n`r`n[ScalabilityGroups]`r`nsg.ShadowQuality=3"
+    [IO.File]::WriteAllText($ini, $orig, (New-Object Text.UnicodeEncoding($false, $true)))
+    $ju = @(Get-JuegosUnreal)
+    Comprobar 'encuentra PBZ y su archivo de ajustes' ($ju.Count -eq 1 -and $ju[0].Proceso -eq 'ProjectPBZ-Win64-Shipping' -and $ju[0].Archivo -eq $ini) (($ju | ForEach-Object { $_.Archivo }) -join ',')
+    [void](Poner-SinBordes $ini 'ProjectPBZ-Win64-Shipping')
+    $v1 = Get-ValoresPantallaUE (Leer-TextoIni $ini).Lineas
+    Comprobar 'sin Boost: ventana sin bordes, resolución sin tocar' ($v1.FullscreenMode -eq '1' -and $v1.PreferredFullscreenMode -eq '1' -and $v1.ResolutionSizeX -eq '2560')
+    $b = [IO.File]::ReadAllBytes($ini)
+    Comprobar 'conserva la codificación UTF-16 del juego' ($b[0] -eq 0xFF -and $b[1] -eq 0xFE)
+    Comprobar 'no toca otras claves' ((Leer-TextoIni $ini).Lineas -contains 'sg.ShadowQuality=3' -and (Leer-TextoIni $ini).Lineas -contains 'FrameRateLimit=0.000000')
+    $cfgPJ = [pscustomobject]@{ PantallaExterna = 'auto'; CerrarClaude = $true; Ventiladores = $true; TeclaMonitor = ''; RTSSFueraEpic = $false
+        PantallaJuegos = @([pscustomobject]@{ Nombre = 'PBZ'; Proceso = 'ProjectPBZ-Win64-Shipping'; Archivo = $ini; X = 2560; Y = 1440 }) }
+    $aPJ = Accion (New-PlanOptimizacion -Perfil $acer -Nivel 3 -Config $cfgPJ) 'PantallaJuego'
+    Comprobar 'el plan lo incluye cuando hay un juego elegido' ($aPJ -and $aPJ.Texto -match 'PBZ a 2560x1440')
+    Comprobar 'sin juegos elegidos no hay paso' (-not (Accion (New-PlanOptimizacion -Perfil $acer -Nivel 3) 'PantallaJuego'))
+    $dPJ = [pscustomobject]@{ Version = 'x'; Cambios = @() }
+    $rPJ = Aplicar-PantallaJuego -Accion $aPJ -Diario $dPJ -Perfil $acer
+    $v2 = Get-ValoresPantallaUE (Leer-TextoIni $ini).Lineas
+    Comprobar 'con Boost: pantalla completa a 2560x1440' ($rPJ.Ok -and $v2.FullscreenMode -eq '0' -and $v2.LastConfirmedFullscreenMode -eq '0' -and $v2.ResolutionSizeY -eq '1440')
+    Comprobar 'anota en el diario lo que había' (@($dPJ.Cambios).Count -eq 1 -and $dPJ.Cambios[0].Tipo -eq 'PantallaJuego' -and $dPJ.Cambios[0].Datos.Antes.FullscreenMode -eq '1')
+    $okR = Restaurar-PantallaJuego $dPJ.Cambios[0].Datos
+    $v3 = Get-ValoresPantallaUE (Leer-TextoIni $ini).Lineas
+    Comprobar 'Recovery la devuelve a ventana sin bordes' ($okR -and $v3.FullscreenMode -eq '1' -and $v3.PreferredFullscreenMode -eq '1')
+    Comprobar 'opción vacía por defecto en la configuración' (@(Como-Arreglo (Leer-Config).PantallaJuegos).Count -eq 0)
+} finally { $env:LOCALAPPDATA = $laAntes; $env:ProgramFiles = $pfAntes2; Remove-Item $tmpUE -Recurse -Force -ErrorAction SilentlyContinue }
+
+Write-Host '20) Juegos instalados después y otras rutas de ajustes (0.1.13)'
+$laAntes3 = $env:LOCALAPPDATA; $pfAntes3 = $env:ProgramFiles; $upAntes3 = $env:USERPROFILE
+$tmpJ = Join-Path ([IO.Path]::GetTempPath()) ('mjb-ju-' + [guid]::NewGuid().ToString('N'))
+$env:LOCALAPPDATA = Join-Path $tmpJ 'local'; $env:ProgramFiles = Join-Path $tmpJ 'pf'; $env:USERPROFILE = Join-Path $tmpJ 'user'
+try {
+    New-Item -ItemType Directory -Force $env:LOCALAPPDATA | Out-Null
+    function Nuevo-JuegoUE([string]$Raiz, [string]$Carpeta, [string]$Proy, [switch]$Egstore) {
+        $w = Join-Path $Raiz (Join-Path $Carpeta (Join-Path $Proy (Join-Path 'Binaries' 'Win64')))
+        New-Item -ItemType Directory -Force $w | Out-Null
+        Set-Content (Join-Path $w "$Proy-Win64-Shipping.exe") 'x'
+        if ($Egstore) { New-Item -ItemType Directory -Force (Join-Path $Raiz (Join-Path $Carpeta '.egstore')) | Out-Null }
+    }
+    function Nuevo-IniUE([string]$Base, [string]$Plataforma) {
+        $d = Join-Path $Base (Join-Path 'Saved' (Join-Path 'Config' $Plataforma)); New-Item -ItemType Directory -Force $d | Out-Null
+        $f = Join-Path $d 'GameUserSettings.ini'; Set-Content $f "[/Script/Engine.GameUserSettings]`r`nFullscreenMode=0"; return $f
+    }
+    $epic = Join-Path $env:ProgramFiles 'Epic Games'
+    Nuevo-JuegoUE $epic 'PBZ' 'ProjectPBZ' -Egstore
+    $j0 = @(Get-JuegosUnreal)
+    Comprobar 'un juego sin ajustes guardados aparece igual, sin archivo' ($j0.Count -eq 1 -and $j0[0].Nombre -eq 'PBZ' -and -not $j0[0].Archivo) (($j0 | ForEach-Object { "$($_.Nombre)=$($_.Archivo)" }) -join ';')
+    $iniPbz = Nuevo-IniUE (Join-Path $env:LOCALAPPDATA 'PhantomBladeZero') 'Windows'
+    $j1 = @(Get-JuegosUnreal)
+    Comprobar 'no adivina un ajuste de otra carpeta sin relación' ($j1.Count -eq 1 -and $j1[0].Archivo -eq $null) $j1[0].Archivo
+    Remove-Item (Join-Path $env:LOCALAPPDATA 'PhantomBladeZero') -Recurse -Force
+    $iniPbz = Nuevo-IniUE (Join-Path $env:LOCALAPPDATA 'PBZ') 'Windows'
+    $j2 = @(Get-JuegosUnreal)
+    Comprobar 'usa la carpeta del juego cuando el ajuste no lleva el nombre del ejecutable' ($j2.Count -eq 1 -and $j2[0].Archivo -eq $iniPbz) (($j2 | ForEach-Object { $_.Archivo }) -join ',')
+    $iniGdk = Nuevo-IniUE (Join-Path $env:LOCALAPPDATA 'ProjectPBZ') 'WinGDK'
+    $j3 = @(Get-JuegosUnreal)
+    Comprobar 'prefiere la carpeta con el nombre del ejecutable, también en WinGDK' ($j3[0].Archivo -eq $iniGdk) $j3[0].Archivo
+    $steam = Join-Path $env:ProgramFiles (Join-Path 'Steam' (Join-Path 'steamapps' 'common'))
+    Nuevo-JuegoUE $steam 'Sifu' 'Sifu'
+    $iniSifu = Nuevo-IniUE (Join-Path $env:LOCALAPPDATA 'Sifu') 'Windows'
+    $j4 = @(Get-JuegosUnreal)
+    $sifu = @($j4 | Where-Object { $_.Nombre -eq 'Sifu' })
+    Comprobar 'un juego de Steam instalado después aparece en la lista' ($j4.Count -eq 2 -and $sifu.Count -eq 1 -and $sifu[0].Tienda -eq 'Steam' -and $sifu[0].Archivo -eq $iniSifu) (($j4 | ForEach-Object { "$($_.Nombre)/$($_.Tienda)" }) -join ',')
+    Comprobar 'la lista sale en orden alfabético' ($j4[0].Nombre -eq 'PBZ' -and $j4[1].Nombre -eq 'Sifu')
+    # PBZ real: sin ejecutable -Shipping; el juego es platform\epicgamestore\PBZ.exe (Dec 15, laptop de Ryan)
+    $pbz2 = Join-Path $epic 'PBZReal'
+    $w2 = Join-Path $pbz2 (Join-Path 'ProjectPBZ2' (Join-Path 'Binaries' 'Win64')); New-Item -ItemType Directory -Force $w2 | Out-Null
+    New-Item -ItemType Directory -Force (Join-Path $pbz2 '.egstore') | Out-Null
+    foreach ($x in @('8za_v2.exe', 'CheckEnv.exe', 'crashpad_handler.exe')) { Set-Content (Join-Path $w2 $x) ('x' * 50000) }
+    $plat = Join-Path $pbz2 (Join-Path 'platform' 'epicgamestore'); New-Item -ItemType Directory -Force $plat | Out-Null
+    Set-Content (Join-Path $plat 'PBZ.exe') ('x' * 200000)
+    $lanz = Join-Path $pbz2 'epicgamestore'; New-Item -ItemType Directory -Force $lanz | Out-Null
+    Set-Content (Join-Path $lanz 'PBZ.exe') 'x'
+    $iniPbz2 = Nuevo-IniUE (Join-Path $env:LOCALAPPDATA 'ProjectPBZ2') 'Windows'
+    $j5 = @(Get-JuegosUnreal | Where-Object { $_.Nombre -eq 'PBZReal' })
+    Comprobar 'reconoce un juego de Unreal sin ejecutable -Shipping (como PBZ)' ($j5.Count -eq 1 -and $j5[0].Proceso -eq 'PBZ' -and $j5[0].Archivo -eq $iniPbz2) (($j5 | ForEach-Object { "$($_.Proceso)=$($_.Archivo)" }) -join ';')
+    Comprobar 'no toma 8za, CheckEnv ni crashpad como el juego' ((Get-ProyectoUEPorCarpeta $pbz2).Proceso -eq 'PBZ')
+    $noUE = Join-Path $epic 'NoUnreal'; New-Item -ItemType Directory -Force (Join-Path $noUE 'bin') | Out-Null; Set-Content (Join-Path $noUE (Join-Path 'bin' 'juego.exe')) 'x'
+    Comprobar 'un juego que no es de Unreal no aparece' (@(Get-JuegosUnreal | Where-Object { $_.Nombre -eq 'NoUnreal' }).Count -eq 0)
+    # Fortnite real: FortniteClient-Win64-Shipping en FortniteGame\Binaries\Win64, más UninstallHelper; ajustes en FortniteGame (Dec 15)
+    $fn = Join-Path $epic 'Fortnite'
+    $wf = Join-Path $fn (Join-Path 'FortniteGame' (Join-Path 'Binaries' 'Win64')); New-Item -ItemType Directory -Force $wf | Out-Null
+    New-Item -ItemType Directory -Force (Join-Path $fn '.egstore') | Out-Null
+    foreach ($x in @('FortniteClient-Win64-Shipping.exe', 'FortniteClient-Win64-Shipping_EAC.exe', 'UninstallHelper-Win64-Shipping.exe')) { Set-Content (Join-Path $wf $x) 'x' }
+    $iniFn = Nuevo-IniUE (Join-Path $env:LOCALAPPDATA 'FortniteGame') 'WindowsClient'
+    $j6 = @(Get-JuegosUnreal | Where-Object { $_.Nombre -eq 'Fortnite' })
+    Comprobar 'Fortnite sale una sola vez' ($j6.Count -eq 1) (($j6 | ForEach-Object { $_.Proceso }) -join ',')
+    Comprobar 'Fortnite usa FortniteClient y no UninstallHelper' ($j6.Count -ge 1 -and $j6[0].Proceso -eq 'FortniteClient-Win64-Shipping') ($j6 | ForEach-Object { $_.Proceso })
+    Comprobar 'Fortnite encuentra sus ajustes en la carpeta FortniteGame' ($j6.Count -ge 1 -and $j6[0].Archivo -eq $iniFn) $(if ($j6.Count) { $j6[0].Archivo })
+    Comprobar 'encuentra la carpeta del proyecto por el exe' ((Get-CarpetaProyectoDeExe $fn 'FortniteClient-Win64-Shipping.exe') -eq 'FortniteGame')
+    $codCi = Get-Content (Join-Path $app 'Cierre.ps1') -Raw
+    Comprobar 'WidgetService ya no cuenta como aviso (Windows lo reabre)' ($codCi -match "RelanzaWindows = @\('Widgets', 'WidgetService'")
+    $codAj = Get-Content (Join-Path $app 'AjustesTecnicos.ps1') -Raw
+    Comprobar 'Game Mode Settings tiene el botón Buscar juegos' ($codAj -match "Boton 'Buscar juegos'")
+    Comprobar 'el texto de abajo dice que es solo de Fortnite' ($codAj -match 'Gráficos de Fortnite')
+} finally { $env:LOCALAPPDATA = $laAntes3; $env:ProgramFiles = $pfAntes3; $env:USERPROFILE = $upAntes3; Remove-Item $tmpJ -Recurse -Force -ErrorAction SilentlyContinue }
+
+Write-Host '21) Todos los juegos, nombres completos y lanzadores de mods (0.1.15)'
+$laAntes4 = $env:LOCALAPPDATA; $pfAntes4 = $env:ProgramFiles; $pf86Antes4 = ${env:ProgramFiles(x86)}; $upAntes4 = $env:USERPROFILE
+$accOrig = ${function:Get-AccesosDirectos}
+$tmpK = Join-Path ([IO.Path]::GetTempPath()) ('mjb-jt-' + [guid]::NewGuid().ToString('N'))
+$env:LOCALAPPDATA = Join-Path $tmpK 'local'; $env:ProgramFiles = Join-Path $tmpK 'pf'; ${env:ProgramFiles(x86)} = Join-Path $tmpK 'pf86'; $env:USERPROFILE = Join-Path $tmpK 'user'
+try {
+    New-Item -ItemType Directory -Force $env:LOCALAPPDATA | Out-Null
+    $Script:AccesosFalsos = @()
+    ${function:Get-AccesosDirectos} = { return @($Script:AccesosFalsos) }
+    function Nuevo-Exe([string]$Ruta, [int]$Tam = 10) { New-Item -ItemType Directory -Force (Split-Path $Ruta -Parent) | Out-Null; Set-Content $Ruta ('x' * $Tam) }
+    $epic = Join-Path $env:ProgramFiles 'Epic Games'
+    $steamA = Join-Path ${env:ProgramFiles(x86)} (Join-Path 'Steam' 'steamapps')
+    $steamB = Join-Path $env:ProgramFiles (Join-Path 'Steam' 'steamapps')
+    # Steam: nombre del appmanifest; juego que no es de Unreal; carpeta vacía de un juego desinstalado
+    $bf = Join-Path $steamA (Join-Path 'common' 'STAR WARS Battlefront II')
+    Nuevo-Exe (Join-Path $bf 'starwarsbattlefrontii.exe') 5000
+    Nuevo-Exe (Join-Path $bf 'starwarsbattlefrontii_trial.exe') 6000
+    Set-Content (Join-Path $steamA 'appmanifest_1237950.acf') "`"AppState`"`r`n{`r`n`t`"appid`"`t`t`"1237950`"`r`n`t`"name`"`t`t`"STAR WARS™ Battlefront™ II`"`r`n`t`"installdir`"`t`t`"STAR WARS Battlefront II`"`r`n}"
+    New-Item -ItemType Directory -Force (Join-Path $steamA (Join-Path 'common' (Join-Path 'Battlefield 1' 'vacio'))) | Out-Null
+    # Steam sin nombre real en el .acf (Alien Swarm: "appid_563560")
+    Nuevo-Exe (Join-Path $steamA (Join-Path 'common' (Join-Path 'Alien Swarm Reactive Drop' 'reactivedrop.exe'))) 2000
+    Nuevo-Exe (Join-Path $steamA (Join-Path 'common' (Join-Path 'Alien Swarm Reactive Drop' 'srcds_console.exe'))) 2500
+    # Juego de Unity: su informe de errores pesa más que el juego
+    $pq = Join-Path $steamA (Join-Path 'common' 'Patch Quest')
+    Nuevo-Exe (Join-Path $pq 'Patch Quest.exe') 650; Nuevo-Exe (Join-Path $pq 'UnityCrashHandler64.exe') 1100; Set-Content (Join-Path $pq 'UnityPlayer.dll') 'x'
+    Set-Content (Join-Path $steamA 'appmanifest_1347970.acf') "`"AppState`"`r`n{`r`n`t`"name`"`t`t`"Patch Quest`"`r`n`t`"installdir`"`t`t`"Patch Quest`"`r`n}"
+    Set-Content (Join-Path $steamA 'appmanifest_563560.acf') "`"AppState`"`r`n{`r`n`t`"appid`"`t`t`"563560`"`r`n`t`"name`"`t`t`"appid_563560`"`r`n`t`"installdir`"`t`t`"Alien Swarm Reactive Drop`"`r`n}"
+    # La app de EA no es un juego
+    Nuevo-Exe (Join-Path $env:ProgramFiles (Join-Path 'Electronic Arts' (Join-Path 'EA Desktop' (Join-Path 'EA Desktop' 'EADesktop.exe')))) 4000
+    # ELDEN RING en dos bibliotecas
+    foreach ($st in @($steamA, $steamB)) {
+        Nuevo-Exe (Join-Path $st (Join-Path 'common' (Join-Path 'ELDEN RING' (Join-Path 'Game' 'eldenring.exe')))) 3000
+        Set-Content (Join-Path $st 'appmanifest_1245620.acf') "`"AppState`"`r`n{`r`n`t`"name`"`t`t`"ELDEN RING`"`r`n`t`"installdir`"`t`t`"ELDEN RING`"`r`n}"
+    }
+    # Epic sin manifiestos: nombre por el AppName del acceso .url, o por parecido con la carpeta
+    $e33 = Join-Path $epic 'Expedition33'
+    Nuevo-Exe (Join-Path $e33 (Join-Path 'Sandfall' (Join-Path 'Binaries' (Join-Path 'Win64' 'SandFallEos-Win64-Shipping.exe'))))
+    New-Item -ItemType Directory -Force (Join-Path $e33 '.egstore') | Out-Null
+    Set-Content (Join-Path $e33 (Join-Path '.egstore' 'abc.mancpn')) '{"FormatVersion":0,"AppName":"b5a3e0d1c8f84f5e9a","CatalogNamespace":"ns1"}'
+    $iniE33 = Join-Path $env:LOCALAPPDATA (Join-Path 'Sandfall' (Join-Path 'Saved' (Join-Path 'Config' (Join-Path 'Windows' 'GameUserSettings.ini'))))
+    New-Item -ItemType Directory -Force (Split-Path $iniE33 -Parent) | Out-Null; Set-Content $iniE33 'FullscreenMode=0'
+    $pbz = Join-Path $epic 'PBZ'
+    Nuevo-Exe (Join-Path $pbz (Join-Path 'ProjectPBZ' (Join-Path 'Binaries' (Join-Path 'Win64' 'CheckEnv.exe')))) 100
+    Nuevo-Exe (Join-Path $pbz (Join-Path 'platform' (Join-Path 'epicgamestore' 'PBZ.exe'))) 9000
+    New-Item -ItemType Directory -Force (Join-Path $pbz '.egstore') | Out-Null
+    $rta = Join-Path $epic 'ReturnToAsh'; Nuevo-Exe (Join-Path $rta 'ReturnToAsh.exe') 800; New-Item -ItemType Directory -Force (Join-Path $rta '.egstore') | Out-Null
+    $cy = Join-Path $epic 'CYGNIAllGunsBlazingkhtzt'
+    Nuevo-Exe (Join-Path $cy (Join-Path 'Cygni' (Join-Path 'Cygni' (Join-Path 'Binaries' (Join-Path 'Win64' 'Cygni-Win64-Shipping.exe')))))
+    New-Item -ItemType Directory -Force (Join-Path $cy '.egstore') | Out-Null
+    $Script:AccesosFalsos = @(
+        [pscustomobject]@{ Nombre = 'Clair Obscur Expedition 33'; Destino = ''; Argumentos = ''; Url = 'com.epicgames.launcher://apps/ns1%3Aitem1%3Ab5a3e0d1c8f84f5e9a?action=launch&silent=true' },
+        [pscustomobject]@{ Nombre = 'Phantom Blade Zero'; Destino = ''; Argumentos = ''; Url = 'com.epicgames.launcher://apps/x%3Ay%3Azzz?action=launch' },
+        [pscustomobject]@{ Nombre = 'Return to Ash'; Destino = ''; Argumentos = ''; Url = 'com.epicgames.launcher://apps/q%3Aw%3Ae?action=launch' },
+        [pscustomobject]@{ Nombre = 'CYGNI All Guns Blazing'; Destino = ''; Argumentos = ''; Url = 'com.epicgames.launcher://apps/r%3At%3Ay?action=launch' },
+        [pscustomobject]@{ Nombre = 'KYBER Launcher'; Destino = 'C:\Program Files (x86)\KYBER Launcher\kyber_launcher.exe'; Argumentos = ''; Url = '' },
+        [pscustomobject]@{ Nombre = 'Vortex'; Destino = 'C:\Program Files\Black Tree Gaming Ltd\Vortex\Vortex.exe'; Argumentos = ''; Url = '' },
+        [pscustomobject]@{ Nombre = 'Steam'; Destino = 'C:\Program Files (x86)\Steam\steam.exe'; Argumentos = ''; Url = '' }
+    )
+    $todos = @(Get-JuegosInstalados)
+    $porNombre = @{}; foreach ($j in $todos) { $porNombre[$j.Nombre] = $j }
+    $lista = ($todos | ForEach-Object { "$($_.Nombre)/$($_.Tienda)" }) -join '; '
+    Comprobar 'lista juegos que no son de Unreal (Battlefront II)' ($porNombre.ContainsKey('STAR WARS™ Battlefront™ II') -and -not $porNombre['STAR WARS™ Battlefront™ II'].Unreal) $lista
+    Comprobar 'usa el nombre completo del manifiesto de Steam' ($porNombre.ContainsKey('STAR WARS™ Battlefront™ II') -and $porNombre['STAR WARS™ Battlefront™ II'].Tienda -eq 'Steam')
+    Comprobar 'Battlefront II tiene su proceso aunque no es de Unreal' ($porNombre.ContainsKey('STAR WARS™ Battlefront™ II') -and $porNombre['STAR WARS™ Battlefront™ II'].Proceso -eq 'starwarsbattlefrontii') $lista
+    Comprobar 'Steam sin nombre en el .acf no sale como appid_' (-not ($todos | Where-Object { $_.Nombre -match '^appid_' }) -and $porNombre.ContainsKey('Alien Swarm Reactive Drop')) $lista
+    Comprobar 'Alien Swarm usa el juego, no el servidor dedicado' ($porNombre.ContainsKey('Alien Swarm Reactive Drop') -and $porNombre['Alien Swarm Reactive Drop'].Proceso -eq 'reactivedrop') $lista
+    Comprobar 'juego de Unity: su proceso no es UnityCrashHandler' ($porNombre.ContainsKey('Patch Quest') -and $porNombre['Patch Quest'].Proceso -eq 'Patch Quest') $(if ($porNombre['Patch Quest']) { $porNombre['Patch Quest'].Proceso })
+    Comprobar 'la app de EA no sale como juego' (-not ($todos | Where-Object { $_.Nombre -match '^EA( app| Desktop)?$' })) $lista
+    Comprobar 'lee los .acf de Steam como UTF-8 (™ sin letras raras)' ((Get-Content (Join-Path $app 'Extras.ps1') -Raw) -match 'Get-Content -LiteralPath \$Ruta -Encoding UTF8')
+    Comprobar 'no muestra carpetas vacías de juegos desinstalados' (-not ($todos | Where-Object { $_.Nombre -eq 'Battlefield 1' })) $lista
+    Comprobar 'un juego en dos discos sale una vez' (@($todos | Where-Object { $_.Nombre -eq 'ELDEN RING' }).Count -eq 1) $lista
+    Comprobar 'Epic: nombre completo por el acceso directo del Escritorio' ($porNombre.ContainsKey('Clair Obscur Expedition 33')) $lista
+    Comprobar 'Epic: encuentra los ajustes en la carpeta que tiene Binaries (Sandfall)' ($porNombre.ContainsKey('Clair Obscur Expedition 33') -and $porNombre['Clair Obscur Expedition 33'].Archivo -eq $iniE33)
+    Comprobar 'PBZ se llama Phantom Blade Zero (iniciales de la carpeta)' ($porNombre.ContainsKey('Phantom Blade Zero') -and $porNombre['Phantom Blade Zero'].Proceso -eq 'PBZ') $lista
+    Comprobar 'ReturnToAsh se llama Return to Ash' ($porNombre.ContainsKey('Return to Ash')) $lista
+    Comprobar 'CYGNI aparece aunque su proyecto está una carpeta más adentro' ($porNombre.ContainsKey('CYGNI All Guns Blazing') -and $porNombre['CYGNI All Guns Blazing'].Unreal -and $porNombre['CYGNI All Guns Blazing'].Proceso -eq 'Cygni-Win64-Shipping') $lista
+    Comprobar 'Get-JuegosUnreal deja fuera los que no son de Unreal' (-not (@(Get-JuegosUnreal) | Where-Object { -not $_.Unreal }))
+    Comprobar 'texto de la lista para un juego que no es de Unreal' ((Get-TextoJuego $porNombre['ELDEN RING']) -eq 'ELDEN RING (Steam) - pantalla: dentro del juego')
+    Comprobar 'texto de la lista para un juego de Unreal con ajustes' ((Get-TextoJuego $porNombre['Clair Obscur Expedition 33']) -eq 'Clair Obscur Expedition 33 (Epic)')
+    Comprobar 'los nombres se comparan sin espacios ni signos' ((Normalizar-Nombre 'STAR WARS™ Battlefront™ II') -eq 'starwarsbattlefrontii')
+    $mods = @(Get-LanzadoresMods $Script:AccesosFalsos)
+    Comprobar 'encuentra KYBER y Vortex como lanzadores de mods, y no Steam' (($mods | ForEach-Object { $_.Nombre }) -join ',' -eq 'KYBER Launcher,Vortex') (($mods | ForEach-Object { $_.Nombre }) -join ',')
+    $cerrar = @(Get-ListaACerrar ([pscustomobject]@{ CerrarRadeon = $true }) @())
+    Comprobar 'Boost ya no cierra KYBER ni Vortex' ($cerrar -notcontains 'kyber_launcher' -and $cerrar -notcontains 'Vortex')
+    Comprobar 'los procesos de KYBER y Maxima cuentan como mods' ((Es-ProcesoDeMods 'kyber_launcher') -and (Es-ProcesoDeMods 'maxima-service') -and (Es-ProcesoDeMods 'Vortex') -and -not (Es-ProcesoDeMods 'OneDrive'))
+    Comprobar 'un lanzador de mods está protegido' (Es-Protegido ([pscustomobject]@{ Id = -7; ProcessName = 'kyber_launcher'; Path = 'C:\Program Files (x86)\KYBER Launcher\kyber_launcher.exe' }) @())
+    $codAj2 = Get-Content (Join-Path $app 'AjustesTecnicos.ps1') -Raw
+    Comprobar 'Game Mode Settings lista todos los juegos' ($codAj2 -match 'Get-JuegosInstalados' -and $codAj2 -match 'Lanzadores de mods')
+} finally {
+    ${function:Get-AccesosDirectos} = $accOrig
+    $env:LOCALAPPDATA = $laAntes4; $env:ProgramFiles = $pfAntes4; ${env:ProgramFiles(x86)} = $pf86Antes4; $env:USERPROFILE = $upAntes4
+    Remove-Item $tmpK -Recurse -Force -ErrorAction SilentlyContinue
+}
+
+Write-Host '0.1.18) Arranque más rápido, tema oscuro y resoluciones por equipo y juego'
+# Código de Windows compilado una vez y guardado: la primera vez compila, la segunda lo reusa
+$cacheN = Join-Path ([IO.Path]::GetTempPath()) ('mjb-nativo-' + [guid]::NewGuid().ToString('N').Substring(0, 8))
+$scrN = Join-Path ([IO.Path]::GetTempPath()) ('mjb-nativo-' + [guid]::NewGuid().ToString('N').Substring(0, 8) + '.ps1')
+Set-Content $scrN -Encoding UTF8 -Value @"
+`$env:MODOJUEGOB_DATOS = '$datos'
+foreach (`$m in 'Comun', 'Nativo', 'Deteccion', 'Pantallas', 'Plan', 'Acciones', 'Cierre', 'Monitor', 'Analisis', 'Extras', 'Interfaz', 'Telemetria', 'Permisos', 'Accesos', 'Desinstalacion') { . (Join-Path '$app' "`$m.ps1") }
+`$r = Cargar-Nativo
+`$n = @(`$Script:TiposNativos | Where-Object { `$_ -as [type] }).Count
+"RESULTADO `$r `$n/`$(`$Script:TiposNativos.Count)"
+"@
+$envAntes = $env:MODOJUEGOB_CACHE_NATIVO
+try {
+    $env:MODOJUEGOB_CACHE_NATIVO = $cacheN
+    $pwshN = if ($PSVersionTable.PSEdition -eq 'Core') { $c = Get-Command pwsh -ErrorAction SilentlyContinue; if ($c) { $c.Source } else { Join-Path $PSHOME 'pwsh' } } else { Join-Path $PSHOME 'powershell.exe' }
+    $r1 = @(& $pwshN -NoProfile -File $scrN 2>$null | Where-Object { "$_" -like 'RESULTADO*' }) -join ''
+    $r2 = @(& $pwshN -NoProfile -File $scrN 2>$null | Where-Object { "$_" -like 'RESULTADO*' }) -join ''
+    Comprobar 'el código de Windows se compila junto la primera vez' ($r1 -eq 'RESULTADO compilado 8/8') $r1
+    Comprobar 'las veces siguientes se reusa lo compilado' ($r2 -eq 'RESULTADO guardado 8/8') $r2
+    Comprobar 'queda un solo archivo compilado' (@(Get-ChildItem $cacheN -Filter 'nativo-*.dll').Count -eq 1)
+} finally {
+    $env:MODOJUEGOB_CACHE_NATIVO = $envAntes
+    Remove-Item $cacheN -Recurse -Force -ErrorAction SilentlyContinue; Remove-Item $scrN -Force -ErrorAction SilentlyContinue
+}
+$codN = Get-Content (Join-Path $app 'Nativo.ps1') -Raw
+Comprobar 'con permisos de administrador solo se usa lo compilado en Archivos de programa' ($codN -match 'Es-Administrador' -and $codN -match 'Get-CarpetaInstalada')
+foreach ($fN in 'Acciones', 'Cierre', 'Interfaz', 'Monitor', 'Pantallas', 'Telemetria') {
+    Comprobar "$fN.ps1 carga el código de Windows junto y, si falla, aparte" ((Get-Content (Join-Path $app "$fN.ps1") -Raw) -match 'Cargar-Nativo')
+}
+
+foreach ($fN in @(Get-ChildItem $app -Filter *.ps1 | Where-Object { (Get-Content $_.FullName -Raw) -match "'Comun'|Comun\.ps1'" -and $_.Name -ne 'Comun.ps1' -and $_.Name -ne 'Interfaz.ps1' })) {
+    Comprobar "$($fN.Name) carga Nativo.ps1 (lo usan los módulos que compilan código de Windows)" ((Get-Content $fN.FullName -Raw) -match "Nativo")
+}
+# Discos por CIM
+Comprobar 'tipo de disco 3 = HDD' ((Get-TipoDisco 3) -eq 'HDD')
+Comprobar 'tipo de disco 4 = SSD' ((Get-TipoDisco 4) -eq 'SSD')
+Comprobar 'tipo de disco desconocido' ((Get-TipoDisco 0) -eq 'Unspecified')
+$codD = Get-Content (Join-Path $app 'Deteccion.ps1') -Raw
+Comprobar 'los discos se leen por CIM y Get-PhysicalDisk queda de respaldo' ($codD -match 'MSFT_PhysicalDisk' -and $codD.IndexOf('MSFT_PhysicalDisk') -lt $codD.IndexOf('Get-PhysicalDisk -ErrorAction'))
+$codP = Get-Content (Join-Path $app 'Permisos.ps1') -Raw
+Comprobar 'las tareas se consultan y lanzan directo, con los comandos de respaldo' ($codP -match 'Schedule\.Service' -and $codP -match 'function Get-CantidadTareas' -and $codP -match 'function Lanzar-Tarea' -and $codP -match 'Start-ScheduledTask')
+$codM = Get-Content (Join-Path $app 'ModoJuego.ps1') -Raw
+Comprobar 'la versión nueva se consulta después de dejar la PC lista' ($codM.IndexOf('Buscar-VersionNueva') -gt $codM.IndexOf('Terminar-Ventana'))
+Comprobar 'Boost ya no desbloquea todos los archivos en cada arranque' ($codM -notmatch 'Unblock-File' -and $codM -match 'Desbloquear-Archivos')
+Comprobar 'Boost muestra qué hace mientras analiza el equipo' ($codM.IndexOf('New-Cargando') -lt $codM.IndexOf('Get-PerfilEquipo') -and $codM -match 'Cerrar-Cargando')
+Comprobar 'el permiso guardado se revisa una sola vez' (([regex]::Matches($codM, 'Get-EstadoPermiso')).Count -eq 1)
+$cfgD0 = Leer-Config; $cfgD0 | Add-Member -Force NoteProperty Desbloqueado 'otra'; Guardar-Config $cfgD0
+Desbloquear-Archivos
+Comprobar 'el desbloqueo queda anotado con la versión y la carpeta' ([string](Leer-Config).Desbloqueado -eq "$((Get-InfoVersion).Version)|$(Split-Path $Script:RaizApp -Parent)")
+
+# Paso X de N y barra de avance
+Comprobar 'estado con número de paso' ((Get-TextoPaso 3 12 'Subir la frecuencia') -eq 'Paso 3 de 12: Subir la frecuencia...')
+Comprobar 'estado sin total' ((Get-TextoPaso 1 0 'Algo') -eq 'Aplicando: Algo...')
+$codI = Get-Content (Join-Path $app 'Interfaz.ps1') -Raw
+Comprobar 'la ventana de Boost tiene barra de avance' ($codI -match 'function Poner-Progreso' -and $codM -match 'Poner-Progreso')
+$codAj3 = Get-Content (Join-Path $app 'AjustesTecnicos.ps1') -Raw
+Comprobar 'Game Mode Settings usa el tema oscuro y el menú de secciones' ($codAj3 -match 'Aplicar-Tema' -and $codAj3 -match 'GAME MODE SETTINGS' -and $codAj3 -notmatch 'TabControl' -and $codAj3 -notmatch 'Color\]::White')
+Comprobar 'Game Mode Settings busca los juegos al abrir la sección Juegos' ($codAj3 -match 'AlAbrirSeccion\[2\] = \$llenarJuegos' -and ([regex]::Matches($codAj3, '& \$llenarJuegos')).Count -eq 1)
+Comprobar 'Game Mode Settings muestra qué hace mientras analiza el equipo' ($codAj3.IndexOf('New-Cargando') -lt $codAj3.IndexOf('Get-PerfilEquipo -Simulado') -and $codAj3 -match 'Cerrar-Cargando')
+Comprobar 'ya no hay una lista fija de resoluciones' ($codAj3 -notmatch "'1920x1080', '2560x1440', '3840x2160'" -and $codAj3 -match 'Get-OpcionesResolucion')
+
+# Resoluciones según pantalla, gráfica y juego
+$gpuE = [pscustomobject]@{ Nombre = 'NVIDIA GeForce RTX 4050 Laptop GPU'; VRAM_MB = 6141; Clase = 'entrada'; Integrada = $false }
+$pLap = [pscustomobject]@{ GPUJuego = $gpuE; Pantallas = @(
+    [pscustomobject]@{ Nombre = 'Pantalla de la laptop'; Interna = $true; Principal = $false; Ancho = 1920; Alto = 1080; Hz = 165; HzMax = 165 },
+    [pscustomobject]@{ Nombre = 'Monitor externo'; Interna = $false; Principal = $true; Ancho = 2560; Alto = 1440; Hz = 165; HzMax = 165 }) }
+Comprobar 'se juega en la externa principal' ((Get-PantallaDeJuego $pLap).Nombre -eq 'Monitor externo')
+$modosE = @('2560x1440@165', '2560x1440@60', '1920x1080@144', '1920x1080@60', '1600x900@60', '1280x720@60', '1024x768@60', '1280x1024@60')
+$oR = Get-OpcionesResolucion $pLap $modosE $null
+Comprobar 'resoluciones de la pantalla, sin las de otra forma ni las muy chicas' ((@($oR.Opciones | ForEach-Object { $_.Texto }) -join ',') -eq '1280x720,1600x900,1920x1080,2560x1440') (@($oR.Opciones | ForEach-Object { $_.Texto }) -join ',')
+Comprobar 'la nativa es la más grande' ($oR.Nativa -eq '2560x1440')
+Comprobar 'gráfica de entrada: recomienda 1080p' ($oR.Recomendada.Texto -eq '1920x1080' -and $oR.Razon -match 'RTX 4050')
+Comprobar 'cada opción dice su frecuencia y si es nativa o recomendada' ((@($oR.Opciones | Where-Object { $_.Texto -eq '2560x1440' })[0].Etiqueta -eq '2560x1440 · 165 Hz (nativa)') -and $oR.Recomendada.Etiqueta -eq '1920x1080 · 144 Hz (recomendada)')
+$oJ = Get-OpcionesResolucion $pLap $modosE ([pscustomobject]@{ Recomendada = '1600x900' })
+Comprobar 'si el juego midió menos, se recomienda lo del juego' ($oJ.Recomendada.Texto -eq '1600x900' -and $oJ.Razon -match 'propio juego')
+$oJ2 = Get-OpcionesResolucion $pLap $modosE ([pscustomobject]@{ Recomendada = '3840x2160' })
+Comprobar 'lo que el juego midió no sube por encima de lo que conviene a la gráfica' ($oJ2.Recomendada.Texto -eq '1920x1080')
+$pAlta = [pscustomobject]@{ GPUJuego = [pscustomobject]@{ Nombre = 'NVIDIA GeForce RTX 4090'; VRAM_MB = 24000; Clase = 'alta' }; Pantallas = @([pscustomobject]@{ Nombre = 'Monitor'; Interna = $false; Principal = $true; Ancho = 1920; Alto = 1080; Hz = 240; HzMax = 240 }) }
+$oA = Get-OpcionesResolucion $pAlta @() $null
+Comprobar 'sin lista de modos: resoluciones comunes hasta la actual' ((@($oA.Opciones | ForEach-Object { $_.Texto }) -join ',') -eq '1280x720,1600x900,1920x1080' -and $oA.Recomendada.Texto -eq '1920x1080' -and $oA.Recomendada.Hz -eq 240)
+$p1610 = [pscustomobject]@{ GPUJuego = [pscustomobject]@{ Nombre = 'NVIDIA GeForce RTX 4070 Laptop GPU'; VRAM_MB = 8000; Clase = 'media' }; Pantallas = @([pscustomobject]@{ Nombre = 'Pantalla'; Interna = $true; Principal = $true; Ancho = 2560; Alto = 1600; Hz = 240; HzMax = 240 }) }
+$oM = Get-OpcionesResolucion $p1610 @('2560x1600@240', '1920x1200@240', '1680x1050@60', '1440x900@60', '1280x800@60', '1920x1080@60') $null
+Comprobar 'pantalla 16:10 con gráfica media: 1920x1200' ($oM.Recomendada.Texto -eq '1920x1200' -and (@($oM.Opciones | Where-Object { $_.Texto -eq '1920x1080' }).Count -eq 0))
+$pInt = [pscustomobject]@{ GPUJuego = [pscustomobject]@{ Nombre = 'AMD Radeon(TM) Graphics'; VRAM_MB = 512; Integrada = $true }; Pantallas = @([pscustomobject]@{ Nombre = 'Pantalla'; Interna = $true; Principal = $true; Ancho = 1920; Alto = 1080; Hz = 60; HzMax = 60 }) }
+Comprobar 'gráfica integrada: 900p' ((Get-OpcionesResolucion $pInt @() $null).Recomendada.Texto -eq '1600x900')
+Comprobar 'sin pantallas no falla' ((Get-OpcionesResolucion ([pscustomobject]@{ Pantallas = @() }) @() $null).Nativa -eq '1920x1080')
+$iniR = Join-Path $datos 'GameUserSettings-prueba.ini'
+Set-Content $iniR -Encoding UTF8 -Value @('[/Script/Engine.GameUserSettings]', 'ResolutionSizeX=2560', 'LastRecommendedScreenWidth=1920.000000', 'LastRecommendedScreenHeight=1080.000000')
+Comprobar 'lee la resolución que el juego midió' ((Get-ResolucionMedidaJuego $iniR) -eq '1920x1080')
+Set-Content $iniR -Encoding UTF8 -Value @('[/Script/Engine.GameUserSettings]', 'LastRecommendedScreenWidth=-1.000000', 'LastRecommendedScreenHeight=-1.000000')
+Comprobar 'si el juego no midió nada, no inventa' ((Get-ResolucionMedidaJuego $iniR) -eq '')
+Comprobar 'sin archivo, vacío' ((Get-ResolucionMedidaJuego (Join-Path $datos 'no-existe.ini')) -eq '')
+
+Write-Host '0.1.19) Desinstalar todo de una vez y avisos de Windows en el LEEME'
+# Cambiar claves de un ini sin tocar las demás
+$lin = @('[ScalabilityGroups]', 'sg.ShadowQuality=1', '[/Script/FortniteGame.FortGameUserSettings]', 'FrameRateLimit=60.000000', 'FullscreenMode=1', '[Otra]', 'sg.ShadowQuality=9')
+$sal = @(Set-ClavesIni $lin ([ordered]@{ 'ScalabilityGroups|sg.ShadowQuality' = '3'; '*|FullscreenMode' = '0'; '/Script/FortniteGame.FortGameUserSettings|FrameRateLimit' = '0.000000'; '*|NoExiste' = '1' }))
+Comprobar 'cambia la clave solo en su sección' ($sal[1] -eq 'sg.ShadowQuality=3' -and $sal[6] -eq 'sg.ShadowQuality=9') ($sal -join '|')
+Comprobar 'cambia la clave en cualquier sección con *' ($sal[4] -eq 'FullscreenMode=0' -and $sal[3] -eq 'FrameRateLimit=0.000000')
+Comprobar 'no agrega claves que no estaban' ($sal.Count -eq $lin.Count)
+
+# Registro de los valores originales: el primero se queda
+Remove-Item (Get-RutaAjustesJuegos) -Force -ErrorAction SilentlyContinue
+$iniJ = Join-Path $datos 'Juego-GameUserSettings.ini'
+[IO.File]::WriteAllText($iniJ, "[/Script/Engine.GameUserSettings]`r`nFullscreenMode=0`r`nLastConfirmedFullscreenMode=0`r`nPreferredFullscreenMode=0`r`nResolutionSizeX=2560`r`n`r`n[ScalabilityGroups]`r`nsg.ShadowQuality=3", (New-Object Text.UnicodeEncoding($false, $true)))
+[void](Poner-SinBordes $iniJ 'JuegoPrueba-Win64-Shipping' 'Juego de prueba')
+[void](Poner-SinBordes $iniJ 'JuegoPrueba-Win64-Shipping' 'Juego de prueba')
+$regJ = @(Leer-AjustesJuegos)
+Comprobar 'sin bordes anota el valor original de cada clave' ($regJ.Count -eq 1 -and $regJ[0].Juego -eq 'Juego de prueba' -and $regJ[0].Valores.'*|FullscreenMode' -eq '0' -and $regJ[0].Valores.'*|PreferredFullscreenMode' -eq '0') (($regJ | ConvertTo-Json -Compress -Depth 4))
+Registrar-AjusteJuego 'Juego de prueba' $iniJ 'JuegoPrueba-Win64-Shipping' ([ordered]@{ '*|FullscreenMode' = '1'; 'ScalabilityGroups|sg.ShadowQuality' = '3' })
+$regJ = @(Leer-AjustesJuegos)
+Comprobar 'si se cambia otra vez, se queda el valor de antes de usar la app' ($regJ[0].Valores.'*|FullscreenMode' -eq '0' -and $regJ[0].Valores.'ScalabilityGroups|sg.ShadowQuality' -eq '3')
+$lJ = @(Get-AjustesJuegosParaDevolver ([pscustomobject]@{ PantallaJuegos = @() }))
+Comprobar 'lo registrado sale para devolver' ($lJ.Count -eq 1 -and $lJ[0].Archivo -eq $iniJ)
+$rJ = Restaurar-AjustesJuegos $lJ
+$vJ = Get-ValoresPantallaUE (Leer-TextoIni $iniJ).Lineas
+Comprobar 'al desinstalar vuelve a pantalla completa como estaba' ($rJ.Hechos -contains 'Juego de prueba' -and $vJ.FullscreenMode -eq '0' -and $vJ.PreferredFullscreenMode -eq '0' -and $vJ.ResolutionSizeX -eq '2560')
+$bJ = [IO.File]::ReadAllBytes($iniJ)
+Comprobar 'conserva la codificación del juego al devolver' ($bJ[0] -eq 0xFF -and $bJ[1] -eq 0xFE)
+Comprobar 'lo devuelto se olvida' (@(Leer-AjustesJuegos).Count -eq 0)
+Comprobar 'Fortnite anota los valores originales al aplicar sugerencias' ((Get-Content (Join-Path $app 'Extras.ps1') -Raw) -match "Registrar-AjusteJuego 'Fortnite'")
+
+# Versiones anteriores sin registro: de la copia más antigua y del juego elegido en Settings
+[IO.File]::WriteAllText($iniJ, "[/Script/Engine.GameUserSettings]`r`nFullscreenMode=1`r`nLastConfirmedFullscreenMode=1`r`nPreferredFullscreenMode=1`r`nResolutionSizeX=1920", (New-Object Text.UnicodeEncoding($false, $true)))
+$resp = Get-RutaDatos 'respaldos'
+Get-ChildItem $resp -Filter 'JuegoPrueba-Win64-Shipping-*' -ErrorAction SilentlyContinue | Remove-Item -Force
+[IO.File]::WriteAllText((Join-Path $resp 'JuegoPrueba-Win64-Shipping-GameUserSettings-20261215-100000.ini'), "[/Script/Engine.GameUserSettings]`r`nFullscreenMode=0`r`nLastConfirmedFullscreenMode=0`r`nPreferredFullscreenMode=2`r`nResolutionSizeX=2560", (New-Object Text.UnicodeEncoding($false, $true)))
+[IO.File]::WriteAllText((Join-Path $resp 'JuegoPrueba-Win64-Shipping-GameUserSettings-20261216-100000.ini'), "[/Script/Engine.GameUserSettings]`r`nFullscreenMode=1", (New-Object Text.UnicodeEncoding($false, $true)))
+$cfgAnt = [pscustomobject]@{ PantallaJuegos = @([pscustomobject]@{ Nombre = 'Juego de prueba'; Proceso = 'JuegoPrueba-Win64-Shipping'; Archivo = $iniJ; X = 2560; Y = 1440 }) }
+$ant = @(Get-AjustesJuegosAntiguos $cfgAnt | Where-Object { $_.Archivo -eq $iniJ })
+Comprobar 'lo cambiado con versiones anteriores sale de la copia más antigua' ($ant.Count -eq 1 -and $ant[0].Valores.'*|FullscreenMode' -eq '0' -and $ant[0].Valores.'*|PreferredFullscreenMode' -eq '2') (($ant | ConvertTo-Json -Compress -Depth 4))
+Comprobar 'de las copias antiguas solo se devuelve la pantalla (no la resolución que eligió el usuario)' (-not $ant[0].Valores.PSObject.Properties['*|ResolutionSizeX'])
+[void](Restaurar-AjustesJuegos $ant)
+Comprobar 'devuelve lo de versiones anteriores' ((Get-ValoresPantallaUE (Leer-TextoIni $iniJ).Lineas).PreferredFullscreenMode -eq '2' -and (Get-ValoresPantallaUE (Leer-TextoIni $iniJ).Lineas).ResolutionSizeX -eq '1920')
+Comprobar 'con un registro nuevo no repite lo antiguo' ($(Registrar-AjusteJuego 'Juego de prueba' $iniJ 'JuegoPrueba-Win64-Shipping' ([ordered]@{ '*|FullscreenMode' = '1' }); @(Get-AjustesJuegosParaDevolver $cfgAnt).Count -eq 1))
+Remove-Item (Get-RutaAjustesJuegos) -Force -ErrorAction SilentlyContinue
+
+# Accesos del escritorio que abren esta copia
+$rz = 'C:\Juegos\GameModeBoost'
+Comprobar 'reconoce el acceso a un .bat de la app' (Es-AccesoDeLaApp 'C:\Juegos\GameModeBoost\Game Mode Boost.bat' '' $rz)
+Comprobar 'reconoce el acceso sin ventana negra' (Es-AccesoDeLaApp 'C:\Windows\System32\conhost.exe' '--headless "powershell.exe" -File "C:\Juegos\GameModeBoost\app\AjustesTecnicos.ps1"' $rz)
+Comprobar 'no toca los accesos de otra copia (la versión A)' (-not (Es-AccesoDeLaApp 'C:\Windows\System32\conhost.exe' '--headless "powershell.exe" -File "C:\Claude Dev\ModoJuego\app\ModoJuego.ps1"' $rz))
+Comprobar 'no toca otros accesos' (-not (Es-AccesoDeLaApp 'C:\Program Files\MSI Afterburner\MSIAfterburner.exe' '' $rz))
+
+# Qué carpetas se pueden borrar
+Comprobar 'la carpeta de la app se borra si queda vacía' ((Puede-BorrarCarpetaApp 'C:\Claude Dev\ModoJuegoB') -and (Puede-BorrarCarpetaApp 'C:\Users\x\Documents\GameModeBoost') -and (Puede-BorrarCarpetaApp 'D:\Game Mode Boost 0.1.19'))
+Comprobar 'nunca Descargas, el Escritorio, un disco ni la versión A' (-not ((Puede-BorrarCarpetaApp 'C:\Users\x\Downloads') -or (Puede-BorrarCarpetaApp 'C:\Users\x\Desktop') -or (Puede-BorrarCarpetaApp 'C:\') -or (Puede-BorrarCarpetaApp 'C:\Claude Dev\ModoJuego') -or (Puede-BorrarCarpetaApp 'C:\Juegos\GameModeBoostExtra')))
+Comprobar 'datos: solo la carpeta ModoJuegoB' ((Puede-BorrarDatos 'C:\Users\x\AppData\Local\ModoJuegoB') -and -not (Puede-BorrarDatos 'C:\Users\x\AppData\Local') -and -not (Puede-BorrarDatos 'C:\Users\x\AppData\Local\ModoJuego'))
+
+$tmpD = Join-Path ([IO.Path]::GetTempPath()) ('mjb-desinst-' + [guid]::NewGuid().ToString('N').Substring(0, 8))
+try {
+    $pq = Join-Path $tmpD 'GameModeBoost'
+    New-Item -ItemType Directory -Force (Join-Path $pq 'app') | Out-Null
+    Copy-Item (Join-Path $app 'version.json') (Join-Path $pq 'app'); Set-Content (Join-Path (Join-Path $pq 'app') 'ModoJuego.ps1') 'x'
+    foreach ($fz in 'Game Mode Boost.bat', 'Game Mode Recovery.bat', 'Game Mode Settings.bat', 'LEEME.txt') { Set-Content (Join-Path $pq $fz) 'x' }
+    $dD = Join-Path $tmpD 'ModoJuegoB'; New-Item -ItemType Directory -Force (Join-Path $dD 'registros') | Out-Null; Set-Content (Join-Path $dD 'config.json') '{}'
+    $pl = Get-PlanBorrado $pq $dD (Join-Path $tmpD 'pf\ModoJuegoB')
+    Comprobar 'plan de borrado: datos, carpeta app, los 3 .bat y el LEEME' ($pl.Borrar.Count -eq 6 -and $pl.Borrar -contains $dD -and $pl.Borrar -contains (Join-Path $pq 'app') -and $pl.SiVacia -contains $pq) ($pl.Borrar -join ' | ')
+    Comprobar 'no borra la copia de Archivos de programa como si fuera la carpeta del usuario' ((Get-PlanBorrado $pq '' $pq).Borrar.Count -eq 0)
+    Comprobar 'una carpeta que no es de la app no se toca' ((Get-PlanBorrado $tmpD '' '').Borrar.Count -eq 0)
+    # Borrado real con el script que se lanza al cerrar (otro archivo tuyo en la carpeta se queda)
+    $otra = Join-Path $tmpD "Descargas de O'Brien"; New-Item -ItemType Directory -Force $otra | Out-Null
+    Copy-Item (Join-Path $pq '*') $otra -Recurse; Set-Content (Join-Path $otra 'mi-foto.jpg') 'x'
+    $pl2 = Get-PlanBorrado $otra '' ''
+    Comprobar 'carpeta con otro nombre: borra lo de la app pero no la carpeta' ($pl2.Borrar.Count -eq 5 -and $pl2.SiVacia.Count -eq 0)
+    $txtB = Get-ScriptBorrado @(999999) @($pl.Borrar + $pl2.Borrar) @($pl.SiVacia + $pl2.SiVacia)
+    $pwshB = if ($PSVersionTable.PSEdition -eq 'Core') { $c = Get-Command pwsh -ErrorAction SilentlyContinue; if ($c) { $c.Source } else { Join-Path $PSHOME 'pwsh' } } else { Join-Path $PSHOME 'powershell.exe' }
+    $codB = [Convert]::ToBase64String([Text.Encoding]::Unicode.GetBytes($txtB))
+    & $pwshB -NoProfile -NonInteractive -EncodedCommand $codB 2>$null | Out-Null
+    Comprobar 'el borrado quita la carpeta de la app y los datos' (-not (Test-Path $pq) -and -not (Test-Path $dD))
+    Comprobar 'el borrado deja tus otros archivos y la carpeta que los tiene' ((Test-Path (Join-Path $otra 'mi-foto.jpg')) -and -not (Test-Path (Join-Path $otra 'app')) -and -not (Test-Path (Join-Path $otra 'LEEME.txt')))
+} finally { Remove-Item $tmpD -Recurse -Force -ErrorAction SilentlyContinue }
+
+# Desinstalar en modo prueba: no borra nada
+$pD = @(Desinstalar-Todo -Prueba -Juegos -Escritorio $datos)
+Comprobar 'desinstalar en prueba no borra los datos' ((Test-Path $datos) -and ($pD | Where-Object { $_.Tipo -eq 'Borrar' -and $_.Texto -match 'prueba' }))
+Comprobar 'desinstalar en prueba no falla' (@($pD | Where-Object { -not $_.Ok }).Count -eq 0) (($pD | ForEach-Object { $_.Texto }) -join ' | ')
+$codDs = Get-Content (Join-Path $app 'Desinstalacion.ps1') -Raw
+$iRest = $codDs.IndexOf('Restaurar-Todo -Prueba'); $iBorr = $codDs.IndexOf('Programar-Borrado $ids')
+Comprobar 'primero deja todo como estaba y, si falla, se detiene antes de borrar' ($iRest -gt 0 -and $iBorr -gt $iRest -and $codDs -match 'No desinstalé nada')
+Comprobar 'un juego abierto detiene la desinstalación' ($codDs -match '(?s)Saltados\.Count\)\s*\{.{0,250}?return @\(\$res\)')
+Comprobar 'el borrado espera a que se cierren las ventanas de la app' ($codDs -match 'Wait-Process' -and $codDs -match '\$PID')
+$codSet = Get-Content (Join-Path $app 'AjustesTecnicos.ps1') -Raw
+Comprobar 'botón Desinstalar en Settings > Acerca de, que abre el desinstalador y cierra Settings' ($codSet -match "Boton 'Desinstalar Game Mode Boost'" -and $codSet -match "Desinstalar\.ps1" -and $codSet -match '\$f\.Close\(\)')
+Comprobar 'el desinstalador pregunta antes' ((Get-Content (Join-Path $app 'Desinstalar.ps1') -Raw) -match 'Preguntar \$txt')
+Comprobar 'el desinstalador pide permiso solo si hace falta' ((Get-Content (Join-Path $app 'Desinstalar.ps1') -Raw) -match 'Test-DesinstalarNecesitaAdmin')
+$txtC = Get-TextoConfirmarDesinstalar 'C:\Juegos\GameModeBoost' $true $true @('Phantom Blade Zero')
+Comprobar 'la pregunta dice qué borra y qué no toca' ($txtC -match 'Game Mode Recovery' -and $txtC -match 'Archivos de programa' -and $txtC -match 'MSI Afterburner' -and $txtC -match 'siguiente pregunta' -and $txtC -match 'C:\\Juegos\\GameModeBoost')
+Comprobar 'la pregunta no menciona la pregunta de juegos si no hay juegos cambiados' ((Get-TextoConfirmarDesinstalar 'C:\x' $false $false @()) -notmatch 'siguiente pregunta')
+Comprobar 'el zip trae todo lo que el desinstalador sabe borrar' (@('app', 'Game Mode Boost.bat', 'Game Mode Recovery.bat', 'Game Mode Settings.bat', 'LEEME.txt' | Where-Object { $Script:ArchivosPaquete -notcontains $_ }).Count -eq 0)
+# LEEME: avisos de Windows
+$lee = Get-Content (Join-Path $raiz 'LEEME.txt') -Raw
+Comprobar 'el LEEME explica desbloquear el zip, SmartScreen, la advertencia de seguridad y el permiso' ($lee -match 'Desbloquear' -and $lee -match 'Windows protegió su PC' -and $lee -match 'Ejecutar de todas formas' -and $lee -match 'Advertencia de seguridad' -and $lee -match 'Windows PowerShell')
+Comprobar 'el LEEME dice cómo desinstalar' ($lee -match 'PARA DESINSTALAR' -and $lee -match 'Desinstalar Game Mode Boost')
+Comprobar 'el LEEME no pide desactivar el antivirus' ($lee -match 'no lo desactives')
+# Fallo de la 0.1.18 visto en la laptop: Game Mode Settings se cerraba solo
+$codAj4 = Get-Content (Join-Path $app 'AjustesTecnicos.ps1') -Raw
+$iCierra = $codAj4.IndexOf('Cerrar-Cargando $Script:Cargando; $Script:Cargando = $null')
+$iDialogo = $codAj4.IndexOf('[void]$f.ShowDialog()')
+Comprobar 'Settings cierra la ventanita de carga antes de mostrar la suya' ($iCierra -gt 0 -and $iDialogo -gt $iCierra)
+Comprobar 'Settings no cierra la ventanita de carga dentro de Shown' ($codAj4 -notmatch 'Add_Shown\(\{[^}]*Cerrar-Cargando')
+Comprobar 'Boost también cierra la ventanita antes de su ventana' ((Get-Content (Join-Path $app 'ModoJuego.ps1') -Raw) -match 'Cerrar-Cargando \$cargando')
+Comprobar 'los cuadros de texto de Settings usan la fuente fija (sin choque $mono/$Mono)' ($codAj4 -notmatch 'function Texto\([^)]*\$mono\b' -and $codAj4 -match 'if \(\$ConMono\) \{ \$Mono \}')
+Comprobar 'la ventanita de carga se ensancha si el título no cabe' ((Get-Content (Join-Path $app 'Interfaz.ps1') -Raw) -match 'MeasureText\(\$t1\.Text')
+
+Remove-Item $datos -Recurse -Force -ErrorAction SilentlyContinue
+Write-Host ''
+Write-Host ("Resultado: {0} comprobaciones bien, {1} fallas" -f $Script:ok, $Script:mal) -ForegroundColor $(if ($Script:mal) { 'Red' } else { 'Green' })
+if ($Script:mal) { exit 1 }

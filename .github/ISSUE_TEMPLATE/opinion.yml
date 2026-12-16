@@ -1,0 +1,11 @@
+name: Opinión o idea
+description: Cuéntanos cómo te fue o qué mejorarías
+labels: ["opinión"]
+body:
+  - type: textarea
+    id: opinion
+    attributes:
+      label: Tu opinión
+      description: ¿Notaste mejora? ¿Qué cambiarías? Di tu procesador y gráfica si los sabes.
+    validations:
+      required: true

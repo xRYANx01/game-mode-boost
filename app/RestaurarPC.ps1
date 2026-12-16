@@ -1,0 +1,59 @@
+﻿# ==========================================================================
+#  MODO JUEGO (versión B) - Restaurar PC
+#  Deshace TODO lo que hizo Modo Juego, en orden inverso, y resume la
+#  partida. Si algo no se pudo deshacer, el diario se conserva para
+#  reintentarlo la próxima vez.
+# ==========================================================================
+param([switch]$Prueba, [string]$Simulado, [switch]$Elevado, [switch]$SinVentana,
+      [switch]$DesdeTarea, [switch]$GuardarPermiso, [string]$Usuario, [string]$Datos)
+$ErrorActionPreference = 'Continue'
+if ($Datos) { $env:MODOJUEGOB_DATOS = $Datos }   # la copia con permisos usa los datos del usuario
+foreach ($m in 'Comun', 'Nativo', 'Deteccion', 'Pantallas', 'Plan', 'Acciones', 'Cierre', 'Monitor', 'Analisis', 'Extras', 'Interfaz', 'Telemetria', 'Permisos', 'Accesos', 'Desinstalacion') { . (Join-Path $PSScriptRoot "$m.ps1") }
+if ($Prueba) { $Script:SoloPrueba = $true }   # la prueba usa su propio diario: nunca cierra el real
+
+if ($GuardarPermiso -and (Es-Administrador) -and -not $Prueba) { [void](Instalar-Permiso $Usuario $Datos) }
+if ($DesdeTarea) { [void](Leer-Arranque 'Restaurar') }
+Escribir-Log "---- Game Mode Recovery $(if ($Prueba) { '(prueba)' }) $(if ($DesdeTarea) { '(con el permiso guardado)' }) ----"
+$diario = Leer-Diario
+$necesitaAdmin = $false
+if ($diario) { $necesitaAdmin = @($diario.Cambios | Where-Object { @('LimiteGPU', 'TopeFPS', 'Monitor', 'VentiladoresAcer', 'Servicios', 'PerfilEOS') -contains $_.Tipo }).Count -gt 0 }
+if ($necesitaAdmin -and -not (Es-Administrador) -and -not $Prueba -and -not $Elevado) {
+    if (Pasar-AConPermiso 'Restaurar' $PSCommandPath @() 0) { exit }
+}
+
+$gpuCfg = Leer-Json (Get-RutaDatos 'gpu-ajustes.json')
+$inicio = if ($diario) { [datetime]$diario.Inicio } else { $null }
+$v = New-VentanaProgreso 'Game Mode Recovery' ("Deshaciendo lo que hizo Game Mode Boost{0}" -f $(if ($diario) { " (activo desde las $(([datetime]$diario.Inicio).ToString('HH:mm')))" } else { '' })) -SinVentana:$SinVentana
+$Script:V = $v
+Poner-Estado $v 'Deshaciendo los cambios...'
+$resultados = @(Ejecutar-Trabajo $v 'Restaurar-Todo' @{ Prueba = [bool]$Prueba } @{
+    AlTerminarPaso = { param($p) $x = Get-LineaRestauracion $p; Agregar-Linea $Script:V $x.Texto $x.Tipo }
+})
+Poner-Estado $v 'Resumiendo la partida...'
+
+# Resumen y aprendizaje de la partida (solo la de esta sesión)
+$resumen = $null; $aprendizaje = $null
+$csv = Ultima-Partida
+if ($csv -and $inicio -and $csv.LastWriteTime -gt $inicio) {
+    $filas = @(Import-Csv $csv.FullName)
+    if ($filas.Count -gt 0) {
+        $perfil = Get-PerfilEquipo -Simulado $Simulado
+        $config = Leer-Config
+        $limite = $null
+        $usoLimite = @($diario.Cambios | Where-Object { $_.Tipo -eq 'LimiteGPU' }).Count -gt 0
+        if ($usoLimite -and $gpuCfg) {
+            $calibPrev = Leer-Calibracion
+            $limite = Get-LimiteGPU $perfil ([int]$diario.Nivel) $calibPrev
+        }
+        $resumen = Resumir-Partida $filas
+        $aprendizaje = Aprender-DePartida -Resumen $resumen -Calibracion (Leer-Calibracion) -Perfil $perfil -AutoajustePermitido ([bool]$config.AutoajustePermitido) -LimiteUsado $limite
+        if ($aprendizaje.Cambio -and -not $Prueba) { Guardar-Calibracion $aprendizaje.Calibracion }
+        Escribir-Log ("Partida: {0} s, FPS {1}, CPU máx {2}, GPU máx {3}" -f $resumen.Segundos, $resumen.FPS_media, $resumen.CPU_max, $resumen.GPU_max)
+    }
+}
+if ($gpuCfg -and -not $Prueba) { Remove-Item (Get-RutaDatos 'gpu-ajustes.json') -Force -ErrorAction SilentlyContinue }
+
+$config = Leer-Config
+foreach ($x in (Get-LineasFinalRestauracion $resultados $resumen $aprendizaje)) { Agregar-Linea $v $x.Texto $x.Tipo }
+$color = if (@($resultados | Where-Object { -not $_.Ok }).Count -gt 0) { 'error' } else { 'ok' }
+Terminar-Ventana $v ([int]$config.PantallaSegundos) $color

@@ -1,0 +1,59 @@
+{
+  "Descripcion": "Sobremesa de gama media típica",
+  "Fabricante": "Generico",
+  "Modelo": "PC armada",
+  "Tipo": "Sobremesa",
+  "CPU": {
+    "Nombre": "AMD Ryzen 5 5600 6-Core Processor",
+    "Marca": "AMD",
+    "Nucleos": 6,
+    "Hilos": 12,
+    "MaxMHz": 3501
+  },
+  "GPUs": [
+    {
+      "Nombre": "NVIDIA GeForce RTX 3060",
+      "VRAM_MB": 12288,
+      "MaxMHz": 2100
+    }
+  ],
+  "RAM": {
+    "TotalGB": 15.9,
+    "Modulos": 2,
+    "MHz": 3200
+  },
+  "Pantallas": [
+    {
+      "Ancho": 1920,
+      "Alto": 1080,
+      "Hz": 144
+    }
+  ],
+  "MonitoresActivos": 1,
+  "Bateria": {
+    "Presente": false,
+    "Cargador": true
+  },
+  "Discos": [
+    {
+      "Tipo": "SSD",
+      "TamanoGB": 500
+    },
+    {
+      "Tipo": "HDD",
+      "TamanoGB": 2000
+    }
+  ],
+  "Windows": {
+    "Nombre": "Microsoft Windows 11 Pro",
+    "Build": 26100
+  },
+  "Herramientas": {
+    "Afterburner": "C:\\Program Files (x86)\\MSI Afterburner\\MSIAfterburner.exe",
+    "RTSS": "C:\\Program Files (x86)\\RivaTuner Statistics Server\\RTSS.exe",
+    "NvidiaSmi": "C:\\Windows\\System32\\nvidia-smi.exe"
+  },
+  "Energia": {
+    "PlanAltoRendimiento": false
+  }
+}

@@ -1,0 +1,55 @@
+{
+  "Descripcion": "Laptop de oficina con gráfica integrada y un solo módulo de RAM, en batería",
+  "Fabricante": "HP",
+  "Modelo": "HP Laptop 15",
+  "Tipo": "Laptop",
+  "CPU": {
+    "Nombre": "11th Gen Intel(R) Core(TM) i5-1135G7 @ 2.40GHz",
+    "Marca": "Intel",
+    "Nucleos": 4,
+    "Hilos": 8,
+    "MaxMHz": 2419
+  },
+  "GPUs": [
+    {
+      "Nombre": "Intel(R) Iris(R) Xe Graphics",
+      "VRAM_MB": 128,
+      "MaxMHz": 0
+    }
+  ],
+  "RAM": {
+    "TotalGB": 7.8,
+    "Modulos": 1,
+    "MHz": 3200
+  },
+  "Pantallas": [
+    {
+      "Ancho": 1920,
+      "Alto": 1080,
+      "Hz": 60
+    }
+  ],
+  "MonitoresActivos": 1,
+  "Bateria": {
+    "Presente": true,
+    "Cargador": false
+  },
+  "Discos": [
+    {
+      "Tipo": "SSD",
+      "TamanoGB": 256
+    }
+  ],
+  "Windows": {
+    "Nombre": "Microsoft Windows 11 Home",
+    "Build": 22631
+  },
+  "Herramientas": {
+    "Afterburner": "",
+    "RTSS": "",
+    "NvidiaSmi": ""
+  },
+  "Energia": {
+    "PlanAltoRendimiento": false
+  }
+}

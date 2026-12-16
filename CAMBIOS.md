@@ -1,0 +1,142 @@
+# Cambios
+
+## 0.1.19 (16 dic 2026) - desinstalar con un botón y avisos de Windows explicados
+- **Desinstalar Game Mode Boost** (*Game Mode Settings > Acerca de*): pregunta antes y, en orden, deja la PC como estaba si Boost seguía activo, devuelve si lo eliges los ajustes que cambió en tus juegos, quita sus tareas de Windows y su copia en *Archivos de programa*, quita sus accesos del escritorio y, al cerrar la ventana, borra sus datos y sus propios archivos. Si algo no se puede deshacer (por ejemplo, un juego abierto), se detiene sin borrar nada.
+  - Solo borra los archivos que trae el zip. La carpeta misma se borra si queda vacía y se llama como la app, así que nunca borra Descargas ni el Escritorio aunque hayas extraído el zip ahí.
+  - No toca MSI Afterburner, RivaTuner, la versión A ni las copias de respaldo que hayas hecho.
+- **Ajustes de juegos que se pueden devolver:** desde esta versión, al poner un juego sin bordes o aplicar las sugerencias de Fortnite se anota el valor original de cada ajuste. Lo cambiado con versiones anteriores se saca de la copia más antigua que la app guardó.
+- **LEEME:** explica uno por uno los avisos de Windows (desbloquear el zip, "Windows protegió su PC", "Advertencia de seguridad" y el permiso de administrador), qué hacer si el antivirus lo bloquea y cómo desinstalar.
+- **Arreglo:** Game Mode Settings ya no se cierra solo a los 4 segundos. La ventanita de carga nueva de la 0.1.18 quedaba como dueña de la ventana principal y, al cerrarse, se la llevaba. Ahora se cierra antes de abrir la principal.
+- **Arreglo:** los cuadros de texto de Settings vuelven a usar la letra de ancho fijo (fallaba desde antes y dejaba un error en el registro).
+- La ventanita de carga se ensancha si el título no cabe, para pantallas con mucha escala.
+
+## 0.1.18 (16 dic 2026) - se ve mejor, abre más rápido y elige la resolución según tu equipo
+- **Game Mode Settings con tema oscuro**, igual que la ventana de Game Mode Boost: cabecera con el nombre, la versión y tu equipo, menú de secciones a la izquierda (Equipo y pantallas, Plan y opciones, Juegos, Registro y autoajuste, Acerca de), textos sobre fondo oscuro con margen y botones planos; la acción principal de cada sección va en verde.
+- **Game Mode Boost:** barra de avance bajo la cabecera y "Paso 3 de 12: ..." mientras aplica cada cambio. La barra termina en verde, o en amarillo si algún paso tuvo un aviso.
+- **Mientras analiza el equipo** se ve una ventanita "Analizando tu equipo..." en Boost y en Settings (antes no se veía nada esos segundos).
+- **Abre y activa más rápido, sin cambiar lo que hace:**
+  - Todo el código de Windows se compila una sola vez y se guarda; las veces siguientes solo se carga. Con permisos de administrador solo se usa lo guardado en Archivos de programa. Si algo falla, cada parte se carga como antes.
+  - Los discos y las tareas de Windows se leen directo (sin cargar módulos lentos de PowerShell), con el método anterior de respaldo.
+  - Los archivos bajados de internet se desbloquean una vez por versión, no en cada arranque, y el permiso guardado se revisa una sola vez.
+  - La búsqueda de versión nueva va al final: la PC queda lista sin esperar a internet.
+  - Settings busca los juegos al abrir la sección Juegos, no antes de mostrar la ventana.
+- **Resoluciones según tu equipo y el juego** (*Settings > Juegos*): ya no es una lista fija de tres. Salen de los modos reales de la pantalla donde juegas (la externa si hay una), con su frecuencia, y se marcan la nativa y la recomendada. La recomendada depende de la gráfica (gama alta: la nativa; media: hasta 1440; entrada: hasta 1080/1200; integrada: 900) y, si el juego de Unreal midió tu equipo, de lo que él recomienda cuando es menor. Debajo dice por qué. Si ya habías elegido una para ese juego, se muestra esa.
+- Incluye los cambios de la 0.1.17.
+
+## 0.1.17 (15 dic 2026) - el proceso de cada juego es el juego
+- Al buscar el ejecutable de un juego ya no se toman el programa de informes de errores de Unity (UnityCrashHandler), los servidores dedicados (srcds), el auxiliar de Epic (EOSBootstrapper) ni las versiones de prueba (_trial). Antes, Battlefront II salía con su versión de prueba y siete juegos de Unity con su informe de errores.
+
+## 0.1.16 (15 dic 2026) - nombres de juegos corregidos
+- Los nombres con símbolos de Steam ya se leen bien: "STAR WARS™ Battlefront™ II" y "HELLDIVERS™ 2" salían con letras raras.
+- Un juego de Steam cuyo manifiesto no trae nombre (Alien Swarm: "appid_563560") toma el nombre de su acceso directo, de Windows o de su carpeta.
+- La app de EA ya no aparece como si fuera un juego.
+- Los juegos que no son de Unreal también tienen su proceso (Battlefront II: starwarsbattlefrontii).
+
+## 0.1.15 (15 dic 2026) - todos los juegos, con su nombre completo, y los mods a salvo
+- *Game Mode Settings > Juegos* ya no muestra solo los juegos de Unreal: lista todos los juegos instalados de Epic, Steam, EA app, Ubisoft, GOG, Xbox, Riot y Rockstar. A los de Unreal se les puede elegir la pantalla según Boost; los demás dicen "pantalla: dentro del juego".
+- Cada juego aparece con su nombre completo y su tienda, por ejemplo "Phantom Blade Zero (Epic)". El nombre sale del manifiesto de la tienda, del acceso directo del Escritorio o del menú Inicio, de la lista de programas de Windows o del propio ejecutable.
+- No muestra las carpetas casi vacías que Steam deja al desinstalar un juego, y un juego instalado en dos discos sale una sola vez.
+- Encuentra los ajustes de pantalla en la carpeta del proyecto que tiene el ejecutable (Expedition 33 en "Sandfall", Palworld en "Pal", Dead as Disco en "Pagoda") y reconoce juegos de Unreal con el proyecto una carpeta más adentro (CYGNI).
+- **Mods:** Game Mode Boost ya no cierra KYBER Launcher ni Vortex al activar. Ningún lanzador o gestor de mods se cierra (KYBER, Maxima, Vortex, Mod Organizer, r2modman, CurseForge, Frosty y otros), porque pueden estar lanzando el juego, como KYBER con Star Wars Battlefront II. La pestaña Juegos muestra los que encontró.
+
+## 0.1.14 (15 dic 2026) - Fortnite una sola vez en la lista de juegos
+- Fortnite salía dos veces en *Game Mode Settings > Juegos*: una de ellas tomaba el desinstalador (UninstallHelper) como si fuera el juego. Ahora cada carpeta da un solo juego y no se cuentan desinstaladores ni lanzadores.
+- Fortnite salía sin ajustes aunque los tiene: el ejecutable se llama FortniteClient y los ajustes están en la carpeta FortniteGame. Ahora también busca los ajustes por el nombre de la carpeta que tiene el ejecutable.
+- Entre FortniteClient-Win64-Shipping y sus variantes _EAC o _BE, elige el que es el juego de verdad.
+
+## 0.1.13 (15 dic 2026) - juegos instalados después
+- *Game Mode Settings > Juegos* busca los juegos de Unreal cada vez que se abre, en las carpetas de Epic y en las bibliotecas de Steam de cada disco. Un juego instalado después de Game Mode Boost aparece solo, y el botón nuevo **Buscar juegos** vuelve a buscar sin cerrar la ventana.
+- Reconoce juegos de Unreal cuyo ejecutable no termina en "-Shipping", como Phantom Blade Zero (PBZ.exe), por la carpeta del proyecto.
+- Busca el archivo de ajustes también en Mis documentos\My Games, Saved Games y la carpeta WinGDK. Si el juego todavía no lo guardó, aparece en la lista con "(ábrelo una vez)".
+- La pestaña Juegos aclara que las sugerencias de gráficos de abajo son solo para Fortnite, y que ningún juego tiene todavía la pantalla según Boost.
+- Que Windows vuelva a abrir los widgets al cerrarlos ya no cuenta como aviso.
+
+## 0.1.12 (15 dic 2026) - la tecla Insert del monitor, como la guarda Afterburner
+- Game Mode Boost escribía Insert en Afterburner como `0000002Dh`, que para Afterburner es el 0/Ins del teclado numérico (con Bloq Num apagado). Ahora la escribe como `0008002Dh`, igual que cuando se elige Insert desde la ventana de Afterburner. Lo mismo para Inicio, Fin, Re Pág, Av Pág, Supr y / del teclado numérico. Las teclas del teclado numérico, como *, no cambian.
+- Al leer la tecla que ya tiene Afterburner, distingue el Insert normal del Ins del teclado numérico.
+- Si la tecla del monitor también está puesta en otro atajo de Afterburner (por ejemplo, "bloquear servidor de OSD"), lo avisa al activar y en el registro.
+- Game Mode Recovery devuelve el valor exacto que tenía Afterburner.
+
+## 0.1.11 (15 dic 2026) - pantalla del juego según Boost
+- En *Game Mode Settings > Juegos*, opción nueva para juegos de Unreal instalados con Epic (por ejemplo, Phantom Blade Zero): **pantalla completa con Boost, sin bordes sin Boost**. Sin Game Mode Boost el juego queda en ventana sin bordes y se ve completo con cualquier pantalla; al activar Boost pasa a pantalla completa a la resolución elegida, y Game Mode Recovery lo devuelve a sin bordes. Antes de cambiar nada guarda una copia de los ajustes del juego. Solo toca los ajustes de pantalla, y el juego debe estar cerrado.
+
+## 0.1.10 (15 dic 2026) - monitor de Afterburner y modo prueba
+- Con el permiso guardado, Game Mode Boost abre MSI Afterburner y RivaTuner por fuera de la tarea de Windows, como la versión A, para que la tecla del monitor (Insert) responda en el juego. Si eso falla, los abre de la forma normal y lo anota en el registro.
+- El modo prueba (`-Prueba`) ya no escribe ni cierra el diario real: usa su propio archivo. Antes podía dejar un diario falso y Game Mode Boost creía que ya estaba activo.
+
+## 0.1.9 (15 dic 2026) - juegos de Epic con el lanzador nuevo
+- La opción **RivaTuner fuera de los juegos de Epic** también encuentra los juegos cuando el lanzador de Epic no deja su lista en ProgramData: busca las carpetas *Epic Games* de cada disco.
+
+## 0.1.8 (15 dic 2026) - logros de Epic
+- Game Mode Boost ya no toca los programas de Epic: no baja la prioridad de EpicWebHelper y nunca cierra la superposición de Epic (la que muestra los logros).
+- Opción nueva en *Game Mode Settings > Plan*: **RivaTuner fuera de los juegos de Epic**. Lee los juegos instalados desde el lanzador de Epic y apaga RivaTuner solo en ellos. A cambio, en esos juegos no se ven el monitor de Afterburner ni el tope de FPS. Viene apagada; Game Mode Recovery la deshace.
+- Para comprobar si la superposición de Epic se dibuja sin esperar un logro: dentro del juego pulsa Shift+F3.
+- Como la app cambió, Windows pide el permiso de administrador una vez más.
+
+## 0.1.7 (15 dic 2026) - nombre público
+- La app se llama **Game Mode Boost** en GitHub y en la descarga (`GameModeBoost.zip`). La app, sus ventanas, sus archivos y los accesos directos llevan los nombres nuevos: **Game Mode Boost** (activar), **Game Mode Recovery** (antes Restaurar PC) y **Game Mode Settings** (antes Ajustes técnicos). Los accesos de versiones anteriores se renombran solos. Los datos y el permiso guardado no cambian de sitio.
+- Como la app cambió, Windows pide el permiso de administrador una vez más.
+
+## 0.1.6 (15 dic 2026) - correcciones tras la cuarta prueba
+- La tecla del monitor de Afterburner vuelve a funcionar: RivaTuner se prepara antes de abrir Afterburner. Antes se reiniciaba con Afterburner ya abierto y la tecla dejaba de responder.
+- Tecla del monitor elegible en *Ajustes técnicos > Plan*: la que ya tenga Afterburner, o Insert, Inicio, Fin, Re Pág, Av Pág, Pausa, Bloq Despl o las del teclado numérico (* / - +). Modo Juego la pone en Afterburner al activar (si estaba cerrado) y Restaurar PC devuelve la anterior.
+- Insert e Inicio se pulsan como teclas extendidas (antes Windows las podía leer como teclas del teclado numérico).
+- Iconos del escritorio: al pasar a solo la TV, Modo Juego guarda dónde están y Restaurar PC los devuelve a su sitio cuando vuelven las pantallas.
+- Como la app cambió, Windows pide el permiso de administrador una vez más para guardarlo.
+
+## 0.1.5 (15 dic 2026) - correcciones tras la tercera prueba (sin aire acondicionado)
+- Al abrir Modo Juego ya no aparece una ventana que se minimiza antes de la lista de cambios. En Windows 11 era Windows Terminal, que no se oculta; ahora los accesos y las tareas abren PowerShell sin consola. Con el permiso ya guardado, pasa directo a la ventana de la lista.
+- Los accesos de la 0.1.4 se rehacen solos la primera vez. Como la app cambió, Windows vuelve a pedir el permiso de administrador una vez para guardar las tareas nuevas.
+- Logros y avisos de Epic: RivaTuner ya no se engancha a la superposición de Epic mientras juegas (un perfil propio con la detección apagada). Restaurar PC lo quita.
+
+## 0.1.4 (14 dic 2026) - correcciones tras la segunda prueba (sin aire acondicionado) y lo que pasa de la versión A
+- **Permiso de administrador una sola vez**: la primera vez Windows lo pide y Modo Juego lo guarda (una tarea de Windows que solo abre Modo Juego y Restaurar PC, con una copia de la app en Archivos de programa). Después ya no aparece la ventana de PowerShell pidiendo permiso. Se quita en *Ajustes técnicos > Acerca de > Quitar el permiso guardado*.
+- Accesos directos en el escritorio con icono propio que abren la app sin ventana de consola.
+- La ventana de avance ya no se congela en los pasos largos (cerrar programas, ventiladores, Afterburner): se puede mover y minimizar.
+- **Límite de la gráfica**: MSI Afterburner borraba el límite al abrirse con su propio perfil. Ahora se pone después de abrir Afterburner y el registrador lo vuelve a poner si la gráfica lo pasa.
+- Las partidas con el límite roto no se usan para calibrar, y las calibraciones de versiones anteriores se ignoran (la próxima partida es otra vez la prueba inicial).
+- Claude se vuelve a abrir siempre al restaurar, aunque tarde en cerrarse.
+- **Turbo apagado de verdad**, como la versión A: procesador al 99 %, sin impulso y modo de energía Equilibrado ("Mejor rendimiento" lo volvía a encender).
+- **Ayuda al juego al detectarlo** (nivel 2 o más): le da prioridad alta, en laptops con dos gráficas le pide a Windows la dedicada (desde la próxima vez que se abra) y cierra la tienda que no usa (Epic si juegas en Steam, Steam si juegas en Epic). Restaurar PC lo deshace y vuelve a abrir la tienda.
+- Más ajustes de Windows mientras juegas: notificaciones en pausa, modo de juego automático, transparencias y animaciones apagadas, puertos USB sin ahorro de energía, y telemetría y búsqueda de Windows en pausa (si hay permiso de administrador). Restaurar PC lo devuelve todo.
+- Registro de la partida con más datos: uso y velocidad del procesador, memoria usada de la gráfica y el límite activo. El resumen no cuenta el primer minuto (cargas), calcula los "1 % bajos" como el promedio del peor 1 % y descarta temperaturas imposibles (más de 110 °C).
+- Arreglado: el recorte de memoria de los programas en segundo plano no se aplicaba.
+
+## 0.1.3 (14 dic 2026) - correcciones tras revisar la 0.1.2 en la laptop de prueba
+- Lee bien la tecla del monitor de MSI Afterburner (Afterburner la guarda con una "h" al final, por ejemplo 0000006Ah = * del teclado numérico).
+- En Duplicar, Windows informa la misma gráfica y resolución para todas las pantallas: ya no adivina de qué gráfica sale cada una ni sugiere cambiar de salida por error.
+- Las partidas de versiones anteriores (jugadas sin control de ventiladores ni turbo apagado) ya no bajan el límite de la gráfica: la próxima partida vuelve a ser la prueba inicial.
+- Si no hubo dato de temperatura del procesador, dice "sin dato" en vez de 0 °C.
+
+## 0.1.2 (14 dic 2026) - correcciones tras la comparación con la versión A en Phantom Blade Zero
+- Salida de video: detecta cada pantalla (de la laptop, HDMI, DisplayPort, USB-C), su resolución, sus Hz actuales y máximos y de qué gráfica sale.
+  - Laptop sola: pone su pantalla a la frecuencia máxima.
+  - PC de escritorio: pone el monitor a su frecuencia máxima y avisa si el cable va a la placa base en vez de a la tarjeta gráfica.
+  - Laptop con TV o monitor en Duplicar: la imagen queda solo en la pantalla externa a su frecuencia máxima (en Duplicar el juego se veía recortado). Si la pantalla no responde, vuelve sola a como estaba. En Extender solo cambia si lo pides en Ajustes técnicos.
+  - Restaurar PC devuelve el modo de proyección y las frecuencias de cada pantalla.
+- Cierre de programas como en la versión A: unos 50 programas de fondo, navegadores y documentos (sin forzar si hay algo sin guardar), ventanas del Explorador y Claude con sus consolas. Los que se pueden reabrir vuelven a abrirse al restaurar, sin permisos de administrador.
+- MSI Afterburner se abre al activar (con su monitor en pantalla y el atajo de tu configuración) y se cierra al restaurar.
+- Laptops Acer compatibles con NitroSense: ventiladores a unos 6000 RPM, sin llegar al máximo, y modo Rendimiento. Se devuelven al restaurar.
+- En laptops el turbo del procesador se apaga desde la primera vez: calienta mucho y apenas sube los FPS.
+- Ventanas nuevas con el estilo de la versión A: avance en vivo, colores ([OK] verde, [!] amarillo, [X] rojo) y cuenta atrás. Ajustes técnicos más grande, con la pestaña "Equipo y pantallas" y opciones para la pantalla externa, cerrar Claude y los ventiladores.
+- PowerShell ya no muestra su ventana. Si falta o está bloqueado, los accesos directos explican qué hacer.
+
+## 0.1.1 (13 dic 2026) - correcciones tras la primera prueba en un Windows real
+- La velocidad máxima de las gráficas NVIDIA ya no sale de nvidia-smi, que da el límite teórico del chip (3105 MHz en una RTX 4050 Laptop). Ahora usa el boost de fábrica de las laptops RTX 30 y 40 o, si el modelo no está en la tabla, mide la velocidad real en la primera partida y mientras tanto solo usa el freno por calor (baja un 10 %).
+- Laptops con dos gráficas: corregida la detección en PowerShell 5.1 y reconocidas las Radeon integradas con "(TM)" en el nombre.
+- Sensores: con dos gráficas, Afterburner las llama GPU1 y GPU2; ahora se usa la dedicada. Con NVIDIA, los datos de la gráfica salen siempre de nvidia-smi.
+- FPS imposibles de Afterburner (cuando no hay juego) se descartan.
+- Con varias pantallas activas, la meta y el tope de FPS usan la más lenta (por ejemplo, la TV a 120 Hz).
+- El tope de FPS de RivaTuner pide administrador, porque su perfil está en Archivos de programa.
+- Modo Juego ya no cierra la app de Claude.
+
+## 0.1.0 (13 dic 2026) - primera versión de prueba
+- Basada en la versión A (laptop Acer Nitro V 15 con RTX 4050), generalizada para cualquier PC con Windows 10 u 11.
+- Análisis del equipo y plan adaptado: niveles 1 a 4, nivel recomendado según laptop o escritorio.
+- Primera prueba en condiciones normales y aprendizaje de temperaturas; autoajuste opcional del límite de la gráfica.
+- Límite de reloj para gráficas NVIDIA como porcentaje de su máximo, con freno por calor sostenido.
+- Tope de FPS con RivaTuner igual a los Hz de la pantalla.
+- Diario de cambios: Restaurar PC deshace todo, también tras un apagado.
+- Detección de MSI Afterburner con oferta de abrir su página oficial.
+- Aviso de versión nueva desde GitHub y paquete de registro sin datos personales para reportar errores.
+- Sugerencias para Fortnite con copia previa y vuelta atrás.

@@ -1,0 +1,22 @@
+name: Reportar un error
+description: Algo no funcionó como esperabas en Modo Juego
+labels: ["error"]
+body:
+  - type: textarea
+    id: que-paso
+    attributes:
+      label: ¿Qué pasó?
+      description: Cuenta qué hiciste y qué viste. Una captura de pantalla ayuda.
+    validations:
+      required: true
+  - type: input
+    id: juego
+    attributes:
+      label: ¿Con qué juego?
+  - type: textarea
+    id: registro
+    attributes:
+      label: Registro
+      description: En Ajustes técnicos > Registro pulsa "Enviar registro" y arrastra aquí el zip que aparece en tu escritorio. No lleva tu nombre de usuario ni el de tu PC.
+    validations:
+      required: true

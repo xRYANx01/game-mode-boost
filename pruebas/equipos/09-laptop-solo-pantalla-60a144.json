@@ -1,0 +1,68 @@
+﻿{
+  "Descripcion": "Laptop parecida a la de Ryan (referencia de la versión A)",
+  "Fabricante": "Lenovo",
+  "Modelo": "LOQ 15 (prueba)",
+  "Tipo": "Laptop",
+  "CPU": {
+    "Nombre": "AMD Ryzen 5 7535HS with Radeon Graphics",
+    "Marca": "AMD",
+    "Nucleos": 6,
+    "Hilos": 12,
+    "MaxMHz": 3300
+  },
+  "GPUs": [
+    {
+      "Nombre": "AMD Radeon(TM) Graphics",
+      "VRAM_MB": 512,
+      "MaxMHz": 0
+    },
+    {
+      "Nombre": "NVIDIA GeForce RTX 4050 Laptop GPU",
+      "VRAM_MB": 6141,
+      "MaxMHz": 3105
+    }
+  ],
+  "RAM": {
+    "TotalGB": 15.3,
+    "Modulos": 2,
+    "MHz": 4800
+  },
+  "Pantallas": [
+    {
+      "Nombre": "",
+      "Conexion": "Interna",
+      "Interna": true,
+      "Ancho": 1920,
+      "Alto": 1080,
+      "Hz": 60,
+      "HzMax": 144,
+      "Principal": true,
+      "Gpu": "AMD Radeon(TM) Graphics"
+    }
+  ],
+  "MonitoresActivos": 2,
+  "Bateria": {
+    "Presente": true,
+    "Cargador": true
+  },
+  "Discos": [
+    {
+      "Tipo": "SSD",
+      "TamanoGB": 512
+    }
+  ],
+  "Windows": {
+    "Nombre": "Microsoft Windows 11 Home",
+    "Build": 26100
+  },
+  "Herramientas": {
+    "Afterburner": "C:\\Program Files (x86)\\MSI Afterburner\\MSIAfterburner.exe",
+    "RTSS": "C:\\Program Files (x86)\\RivaTuner Statistics Server\\RTSS.exe",
+    "NvidiaSmi": "C:\\Windows\\System32\\nvidia-smi.exe"
+  },
+  "Energia": {
+    "PlanAltoRendimiento": false
+  },
+  "Topologia": 1,
+  "ControlVentiladores": ""
+}

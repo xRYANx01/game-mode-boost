@@ -1,0 +1,60 @@
+{
+  "Descripcion": "Laptop gamer de gama media-alta con Intel",
+  "Fabricante": "ASUS",
+  "Modelo": "ROG Strix G16",
+  "Tipo": "Laptop",
+  "CPU": {
+    "Nombre": "13th Gen Intel(R) Core(TM) i7-13650HX",
+    "Marca": "Intel",
+    "Nucleos": 14,
+    "Hilos": 20,
+    "MaxMHz": 2600
+  },
+  "GPUs": [
+    {
+      "Nombre": "Intel(R) UHD Graphics",
+      "VRAM_MB": 128,
+      "MaxMHz": 0
+    },
+    {
+      "Nombre": "NVIDIA GeForce RTX 4070 Laptop GPU",
+      "VRAM_MB": 8188,
+      "MaxMHz": 3105
+    }
+  ],
+  "RAM": {
+    "TotalGB": 15.7,
+    "Modulos": 2,
+    "MHz": 4800
+  },
+  "Pantallas": [
+    {
+      "Ancho": 2560,
+      "Alto": 1600,
+      "Hz": 240
+    }
+  ],
+  "MonitoresActivos": 1,
+  "Bateria": {
+    "Presente": true,
+    "Cargador": true
+  },
+  "Discos": [
+    {
+      "Tipo": "SSD",
+      "TamanoGB": 1000
+    }
+  ],
+  "Windows": {
+    "Nombre": "Microsoft Windows 11 Home",
+    "Build": 26100
+  },
+  "Herramientas": {
+    "Afterburner": "C:\\Program Files (x86)\\MSI Afterburner\\MSIAfterburner.exe",
+    "RTSS": "C:\\Program Files (x86)\\RivaTuner Statistics Server\\RTSS.exe",
+    "NvidiaSmi": "C:\\Windows\\System32\\nvidia-smi.exe"
+  },
+  "Energia": {
+    "PlanAltoRendimiento": false
+  }
+}

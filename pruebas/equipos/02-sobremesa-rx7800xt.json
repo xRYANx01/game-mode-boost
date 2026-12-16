@@ -1,0 +1,55 @@
+{
+  "Descripcion": "Sobremesa AMD de gama alta",
+  "Fabricante": "Generico",
+  "Modelo": "PC armada",
+  "Tipo": "Sobremesa",
+  "CPU": {
+    "Nombre": "AMD Ryzen 7 7700X 8-Core Processor",
+    "Marca": "AMD",
+    "Nucleos": 8,
+    "Hilos": 16,
+    "MaxMHz": 4500
+  },
+  "GPUs": [
+    {
+      "Nombre": "AMD Radeon RX 7800 XT",
+      "VRAM_MB": 16368,
+      "MaxMHz": 0
+    }
+  ],
+  "RAM": {
+    "TotalGB": 31.1,
+    "Modulos": 2,
+    "MHz": 6000
+  },
+  "Pantallas": [
+    {
+      "Ancho": 2560,
+      "Alto": 1440,
+      "Hz": 165
+    }
+  ],
+  "MonitoresActivos": 1,
+  "Bateria": {
+    "Presente": false,
+    "Cargador": true
+  },
+  "Discos": [
+    {
+      "Tipo": "SSD",
+      "TamanoGB": 1000
+    }
+  ],
+  "Windows": {
+    "Nombre": "Microsoft Windows 11 Pro",
+    "Build": 22631
+  },
+  "Herramientas": {
+    "Afterburner": "C:\\Program Files (x86)\\MSI Afterburner\\MSIAfterburner.exe",
+    "RTSS": "C:\\Program Files (x86)\\RivaTuner Statistics Server\\RTSS.exe",
+    "NvidiaSmi": ""
+  },
+  "Energia": {
+    "PlanAltoRendimiento": true
+  }
+}

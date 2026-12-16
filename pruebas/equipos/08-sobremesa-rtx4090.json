@@ -1,0 +1,60 @@
+{
+  "Descripcion": "Sobremesa tope de gama con monitor de 240 Hz",
+  "Fabricante": "Generico",
+  "Modelo": "PC armada",
+  "Tipo": "Sobremesa",
+  "CPU": {
+    "Nombre": "Intel(R) Core(TM) i9-14900K",
+    "Marca": "Intel",
+    "Nucleos": 24,
+    "Hilos": 32,
+    "MaxMHz": 3200
+  },
+  "GPUs": [
+    {
+      "Nombre": "Intel(R) UHD Graphics 770",
+      "VRAM_MB": 128,
+      "MaxMHz": 0
+    },
+    {
+      "Nombre": "NVIDIA GeForce RTX 4090",
+      "VRAM_MB": 24564,
+      "MaxMHz": 3105
+    }
+  ],
+  "RAM": {
+    "TotalGB": 63.8,
+    "Modulos": 2,
+    "MHz": 6400
+  },
+  "Pantallas": [
+    {
+      "Ancho": 2560,
+      "Alto": 1440,
+      "Hz": 240
+    }
+  ],
+  "MonitoresActivos": 1,
+  "Bateria": {
+    "Presente": false,
+    "Cargador": true
+  },
+  "Discos": [
+    {
+      "Tipo": "SSD",
+      "TamanoGB": 2000
+    }
+  ],
+  "Windows": {
+    "Nombre": "Microsoft Windows 11 Pro",
+    "Build": 26100
+  },
+  "Herramientas": {
+    "Afterburner": "C:\\Program Files (x86)\\MSI Afterburner\\MSIAfterburner.exe",
+    "RTSS": "C:\\Program Files (x86)\\RivaTuner Statistics Server\\RTSS.exe",
+    "NvidiaSmi": "C:\\Windows\\System32\\nvidia-smi.exe"
+  },
+  "Energia": {
+    "PlanAltoRendimiento": true
+  }
+}

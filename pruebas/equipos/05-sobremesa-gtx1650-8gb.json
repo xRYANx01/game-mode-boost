@@ -1,0 +1,55 @@
+{
+  "Descripcion": "Sobremesa de entrada antigua, sin Afterburner",
+  "Fabricante": "Dell",
+  "Modelo": "Inspiron 3670",
+  "Tipo": "Sobremesa",
+  "CPU": {
+    "Nombre": "Intel(R) Core(TM) i5-9400F CPU @ 2.90GHz",
+    "Marca": "Intel",
+    "Nucleos": 6,
+    "Hilos": 6,
+    "MaxMHz": 2904
+  },
+  "GPUs": [
+    {
+      "Nombre": "NVIDIA GeForce GTX 1650",
+      "VRAM_MB": 4096,
+      "MaxMHz": 1860
+    }
+  ],
+  "RAM": {
+    "TotalGB": 7.9,
+    "Modulos": 1,
+    "MHz": 2666
+  },
+  "Pantallas": [
+    {
+      "Ancho": 1920,
+      "Alto": 1080,
+      "Hz": 60
+    }
+  ],
+  "MonitoresActivos": 1,
+  "Bateria": {
+    "Presente": false,
+    "Cargador": true
+  },
+  "Discos": [
+    {
+      "Tipo": "HDD",
+      "TamanoGB": 1000
+    }
+  ],
+  "Windows": {
+    "Nombre": "Microsoft Windows 10 Home",
+    "Build": 19045
+  },
+  "Herramientas": {
+    "Afterburner": "",
+    "RTSS": "",
+    "NvidiaSmi": "C:\\Windows\\System32\\nvidia-smi.exe"
+  },
+  "Energia": {
+    "PlanAltoRendimiento": true
+  }
+}

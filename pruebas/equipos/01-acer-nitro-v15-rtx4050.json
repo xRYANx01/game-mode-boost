@@ -1,0 +1,79 @@
+{
+  "Descripcion": "Laptop parecida a la de Ryan (referencia de la versión A)",
+  "Fabricante": "Acer",
+  "Modelo": "Nitro ANV15-41",
+  "Tipo": "Laptop",
+  "CPU": {
+    "Nombre": "AMD Ryzen 5 7535HS with Radeon Graphics",
+    "Marca": "AMD",
+    "Nucleos": 6,
+    "Hilos": 12,
+    "MaxMHz": 3300
+  },
+  "GPUs": [
+    {
+      "Nombre": "AMD Radeon(TM) Graphics",
+      "VRAM_MB": 512,
+      "MaxMHz": 0
+    },
+    {
+      "Nombre": "NVIDIA GeForce RTX 4050 Laptop GPU",
+      "VRAM_MB": 6141,
+      "MaxMHz": 3105
+    }
+  ],
+  "RAM": {
+    "TotalGB": 15.3,
+    "Modulos": 2,
+    "MHz": 4800
+  },
+  "Pantallas": [
+    {
+      "Nombre": "",
+      "Conexion": "Interna",
+      "Interna": true,
+      "Ancho": 1920,
+      "Alto": 1080,
+      "Hz": 144,
+      "HzMax": 144,
+      "Principal": true,
+      "Gpu": "AMD Radeon(TM) Graphics"
+    },
+    {
+      "Nombre": "TV de 4K",
+      "Conexion": "HDMI",
+      "Interna": false,
+      "Ancho": 3840,
+      "Alto": 2160,
+      "Hz": 60,
+      "HzMax": 120,
+      "Principal": false,
+      "Gpu": "NVIDIA GeForce RTX 4050 Laptop GPU"
+    }
+  ],
+  "MonitoresActivos": 2,
+  "Bateria": {
+    "Presente": true,
+    "Cargador": true
+  },
+  "Discos": [
+    {
+      "Tipo": "SSD",
+      "TamanoGB": 512
+    }
+  ],
+  "Windows": {
+    "Nombre": "Microsoft Windows 11 Home",
+    "Build": 26100
+  },
+  "Herramientas": {
+    "Afterburner": "C:\\Program Files (x86)\\MSI Afterburner\\MSIAfterburner.exe",
+    "RTSS": "C:\\Program Files (x86)\\RivaTuner Statistics Server\\RTSS.exe",
+    "NvidiaSmi": "C:\\Windows\\System32\\nvidia-smi.exe"
+  },
+  "Energia": {
+    "PlanAltoRendimiento": false
+  },
+  "Topologia": 2,
+  "ControlVentiladores": "Acer"
+}
