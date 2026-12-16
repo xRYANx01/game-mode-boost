@@ -961,6 +961,21 @@ $planSinClaude = New-PlanOptimizacion -Perfil $acerT -Config ([pscustomobject]@{
 Comprobar 'plan: avisa que Claude se queda abierto y dónde cambiarlo' ((@($planSinClaude.Acciones | ForEach-Object { $_.Texto }) -join ' ') -match 'Claude se queda abierto')
 Comprobar 'Claude se cierra por defecto' ((Leer-Config).CerrarClaude -eq $true)
 
+Write-Host '0.1.21) Copilot y otras IA en segundo plano'
+Comprobar 'Copilot cuenta como IA' (Es-ProcesoIA 'Copilot' 'C:\Program Files\WindowsApps\Microsoft.Copilot_1.25.0_x64__8wekyb3d8bbwe\Copilot.exe')
+Comprobar 'Copilot de la Tienda con otro nombre de proceso también' (Es-ProcesoIA 'CopilotApp' 'C:\Program Files\WindowsApps\Microsoft.Copilot_1.25.0_x64__8wekyb3d8bbwe\CopilotApp.exe')
+Comprobar 'ChatGPT, Perplexity y Ollama cuentan como IA' ((Es-ProcesoIA 'ChatGPT' 'C:\Program Files\WindowsApps\OpenAI.ChatGPT-Desktop_1.0_x64__2p2nqsd0c76g0\app\ChatGPT.exe') -and (Es-ProcesoIA 'Perplexity' 'C:\Users\X\AppData\Local\Programs\Perplexity\Perplexity.exe') -and (Es-ProcesoIA 'ollama app' 'C:\Users\X\AppData\Local\Programs\Ollama\ollama app.exe') -and (Es-ProcesoIA 'ollama_llama_server' ''))
+Comprobar 'Claude no entra en la lista de IA (tiene su propia opción)' (-not (Es-ProcesoIA 'claude' 'C:\Program Files\WindowsApps\Claude_1.0.0_x64__pzs8sxrjxfjjc\app\claude.exe'))
+Comprobar 'las ventanas web de una IA no se tocan por la carpeta (msedgewebview2)' (-not (Es-ProcesoIA 'msedgewebview2' 'C:\Program Files\WindowsApps\Microsoft.Copilot_1.25.0_x64__8wekyb3d8bbwe\msedgewebview2.exe'))
+Comprobar 'nada de los juegos, de Windows ni lanzadores cuenta como IA' (-not (Es-ProcesoIA 'Gemini' 'D:\Games\Gemini\Gemini.exe') -and -not (Es-ProcesoIA 'steam' '') -and -not (Es-ProcesoIA 'SearchHost' 'C:\Windows\SystemApps\SearchHost.exe') -and -not (Es-ProcesoIA 'OneDrive' 'C:\Program Files\Microsoft OneDrive\OneDrive.exe') -and -not (Es-ProcesoIA '' ''))
+$cerrar21 = @(Get-ListaACerrar ([pscustomobject]@{ CerrarRadeon = $true }) @())
+Comprobar 'se cierran actualizadores y fondos animados' ((@('GoogleUpdate','MicrosoftEdgeUpdate','AdobeARM','wallpaper64','Lively','Rainmeter') | Where-Object { $cerrar21 -notcontains $_ }).Count -eq 0)
+Comprobar 'Epic, Steam, Defender, NVIDIA y las consolas nunca se cierran' ((@('EpicGamesLauncher','steam','MsMpEng','nvcontainer','cmd','powershell') | Where-Object { $cerrar21 -contains $_ }).Count -eq 0)
+Comprobar 'lo que se vuelve a abrir solo se revisa, sin los widgets' (((Get-Relanzados @('Copilot','Widgets','RadeonSoftware','Copilot') $Script:RelanzaWindows) -join ',') -eq 'Copilot,RadeonSoftware')
+$codC = Get-Content (Join-Path $app 'Cierre.ps1') -Raw
+Comprobar 'Boost cierra las IA y revisa lo que se reabre solo' ($codC -match 'Es-ProcesoIA \$_\.ProcessName' -and $codC -match 'se volvió a abrir solo')
+Comprobar 'el plan dice que cierra Copilot y otras IA' (((Accion (New-PlanOptimizacion -Perfil $acerT) 'CerrarApps').Texto) -match 'Copilot y otras IA')
+
 Remove-Item $datos -Recurse -Force -ErrorAction SilentlyContinue
 Write-Host ''
 Write-Host ("Resultado: {0} comprobaciones bien, {1} fallas" -f $Script:ok, $Script:mal) -ForegroundColor $(if ($Script:mal) { 'Red' } else { 'Green' })

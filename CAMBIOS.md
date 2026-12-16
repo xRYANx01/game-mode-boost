@@ -1,5 +1,12 @@
 # Cambios
 
+## 0.1.21 (16 dic 2026) - Copilot y otras IA se cierran, y más programas de fondo
+- **Copilot y otras IA en segundo plano:** al activar Boost se cierran, además de Claude, Copilot (también la versión de la Tienda y Microsoft 365 Copilot), ChatGPT, Perplexity, Gemini, Grok, DeepSeek, Poe, Character.AI y los programas de IA local (Ollama, LM Studio, Jan, Msty, GPT4All). Se reconocen por nombre y por la carpeta donde están instalados, así que también se cierran si el proceso tiene otro nombre. Nunca se toca Microsoft Edge WebView2 (lo usan otras apps), nada de Windows ni nada de las carpetas de juegos. Al desactivar Boost se vuelven a abrir los que estaban abiertos, como el resto.
+- **Programas que se vuelven a abrir solos:** unos segundos después de cerrar los programas de fondo, Boost revisa si alguno volvió (por ejemplo, porque otro programa lo relanza) y lo cierra otra vez. Si sigue volviendo, el registro lo anota.
+- **Más programas de fondo que se cierran:** los actualizadores de Google, Microsoft Edge, Adobe Reader y Java, CCleaner y los fondos de pantalla animados (Wallpaper Engine, Lively, Rainmeter).
+- **No se cierran a propósito:** Epic Games, Steam y demás lanzadores (el juego puede necesitarlos), Microsoft Defender y los procesos de Windows, el panel de NVIDIA y AMD como servicio (solo se recorta su memoria), y las ventanas de consola de la propia app.
+- **Donaciones:** el repositorio tiene un botón "Sponsor" y una sección en el README para invitar un café en Ko-fi. No cambia nada en la app.
+
 ## 0.1.20 (16 dic 2026) - límites en porcentaje de cada equipo
 - **Ventiladores (laptops Acer):** ya no buscan unos 6000 RPM fijos, que eran el valor de la laptop donde se hicieron las pruebas. La primera vez que Boost los pone en personalizado mide hasta dónde llega cada ventilador en ese equipo (unos 24 segundos al 60 % y al 85 % de potencia, nunca al 100 %) y luego los deja en un 86 % de ese máximo. Si no puede medirlos, los deja en automático. La calibración guardada por versiones anteriores se vuelve a medir una vez.
 - **Gráfica NVIDIA:** el freno por calor ya no es 80 °C fijos. Se lee de la gráfica la temperatura a la que ella misma se frena y el freno de Boost queda en un 92 % de ella en laptops (90 % en escritorio). En la laptop de pruebas sigue saliendo 80 °C. Si la gráfica no informa ese dato, se usan 80 °C y 83 °C como antes.

@@ -3,7 +3,7 @@
 **Game Mode Boost** deja una PC con Windows lista para jugar con **un clic** y la devuelve a como estaba con **otro clic**.
 Analiza los componentes del equipo donde corre y adapta sus ajustes a ese equipo: no hace falta configurar nada.
 
-> Versión de prueba 0.1.20. Si algo falla, usa **Game Mode Settings > Registro > Enviar registro** y abre un reporte aquí en GitHub.
+> Versión de prueba 0.1.21. Si algo falla, usa **Game Mode Settings > Registro > Enviar registro** y abre un reporte aquí en GitHub.
 
 ## Qué trae
 
@@ -90,3 +90,15 @@ Antes de cada cambio, Game Mode Boost anota el valor anterior en un diario (`%LO
 
 - Código en `app/` (PowerShell 5.1, sin dependencias). Pruebas con 9 equipos y varias partidas simulados: `powershell -File pruebas\Probar.ps1`.
 - `-Prueba` ejecuta Game Mode Boost o Restaurar sin cambiar nada; `-Simulado pruebas\equipos\<equipo>.json` usa un equipo simulado.
+
+## Apoya Game Mode Boost
+
+Game Mode Boost lo hago y lo mantengo en mi tiempo libre. Si te ayudó a que tu laptop corra los juegos un poco mejor, puedes invitarme un café. Cada aporte me ayuda a seguir mejorando la app.
+
+[Invítame un café en Ko-fi](https://ko-fi.com/xryanx01)
+
+## Support Game Mode Boost
+
+I build and maintain Game Mode Boost in my spare time. If it helped your laptop run games a little smoother, you can buy me a coffee. Every bit helps me keep improving the app.
+
+[Buy me a coffee on Ko-fi](https://ko-fi.com/xryanx01)

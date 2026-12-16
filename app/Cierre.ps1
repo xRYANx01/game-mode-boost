@@ -8,6 +8,9 @@
 #     tienen algo sin guardar se quedan abiertos.
 #   - Claude (app de escritorio y Claude Code): se cierra entero, con las
 #     consolas que abrió, sin tocar la cadena de procesos de Modo Juego.
+#   - Copilot y otras IA en segundo plano (0.1.21): se cierran como los
+#     programas de fondo; se reconocen por el nombre o por la carpeta de la app.
+#   - Si algo cerrado se vuelve a abrir solo en unos segundos, se cierra otra vez.
 #   - Ventanas del Explorador: se cierran y se reabren en las mismas carpetas.
 #   - Discord, Spotify...: no se cierran, se les baja la prioridad.
 # ==========================================================================
@@ -19,8 +22,18 @@ $Script:ProgramasACerrar = @(
     'CalculatorApp','SystemSettings','Photos','PhotosApp','Taskmgr','GameBar',
     'WidgetBoard','MicrosoftStartFeedProvider','CrossDeviceResume','AppActions','XboxPcAppFT','OneDrive.Sync.Service',
     'NitroSense','QuickPanel','QuickPanelOSD','ReflectUI','ReflectMonitor','nearby_share',
-    'Dropbox','GoogleDriveFS','iCloudDrive','iCloudServices','ArmouryCrate','LenovoVantage'
+    'Dropbox','GoogleDriveFS','iCloudDrive','iCloudServices','ArmouryCrate','LenovoVantage',
+    # 0.1.21: actualizadores y fondos de pantalla animados (no hacen falta para jugar)
+    'GoogleUpdate','MicrosoftEdgeUpdate','AdobeARM','jusched','CCleaner64','CCleanerBrowser',
+    'wallpaper32','wallpaper64','Lively','Rainmeter'
 )
+# Inteligencias artificiales en segundo plano (0.1.21). Claude va aparte (opción "Cerrar Claude").
+$Script:IAsACerrar = @(
+    'Copilot','M365Copilot','Microsoft.Copilot','CopilotNative','ChatGPT','Perplexity','Gemini','Grok','DeepSeek',
+    'ollama','ollama app','ollama_llama_server','LM Studio','Msty','GPT4All','Poe','Character.AI'
+)
+# Apps de IA reconocidas por su carpeta (apps de la Tienda con otro nombre de proceso)
+$Script:PatronRutaIA = '(?i)\\WindowsApps\\(Microsoft\.Copilot|Microsoft\.MicrosoftOfficeHub|OpenAI\.ChatGPT|[^\\]*Perplexity|[^\\]*Gemini)[^\\]*\\|\\Programs\\(Ollama|LM Studio|Jan|Msty|Perplexity|ChatGPT)\\|\\Ollama\\'
 # Software de la gráfica AMD: solo si la AMD es la integrada y se juega con otra
 $Script:ProgramasRadeon = @('RadeonSoftware','AMDRSServ','AMDRSSrcExt','AUEPMaster')
 # Se piden cerrar como al pulsar la X; nunca se fuerzan (no se pierde trabajo)
@@ -59,6 +72,17 @@ $Script:PatronMods = '(?i)kyber|maxima|vortex|mod ?organizer|r2modman|thundersto
 
 function Es-ProcesoDeMods([string]$Nombre) { return ([bool]$Nombre -and $Nombre -match $Script:PatronMods) }
 
+# ¿Es una IA en segundo plano? Por el nombre del proceso o por la carpeta de su app.
+# Claude no entra aquí (tiene su propia opción) ni nada de Windows o de los juegos.
+function Es-ProcesoIA([string]$Nombre, [string]$Ruta) {
+    if (-not $Nombre) { return $false }
+    if ($Nombre -match '(?i)^claude' -or $Script:NoCerrar -contains $Nombre) { return $false }
+    if ($Ruta -and $Ruta -match $Script:CarpetasDeJuegos) { return $false }
+    if ($Ruta -and $env:windir -and $Ruta -like "$env:windir\*") { return $false }
+    if ($Script:IAsACerrar -contains $Nombre) { return $true }
+    return ([bool]$Ruta -and $Ruta -match $Script:PatronRutaIA -and $Nombre -notmatch '(?i)^msedgewebview2$')
+}
+
 # Windows los reabre en cuanto se cierran: no cuentan como aviso.
 $Script:RelanzaWindows = @('Widgets', 'WidgetService', 'WidgetBoard')
 $Script:CarpetasDeJuegos = '\\steamapps\\|\\Epic Games\\|\\Riot Games\\|\\EA Games\\|\\Ubisoft\\|\\XboxGames\\|\\GOG Galaxy\\Games\\|\\Games\\'
@@ -80,6 +104,11 @@ function Get-ListaACerrar($Parametros, [string[]]$Extra) {
     $l = @($Script:ProgramasACerrar)
     if ($Parametros -and $Parametros.CerrarRadeon) { $l += $Script:ProgramasRadeon }
     return @($l | Where-Object { $Extra -notcontains $_ -and $Script:NoCerrar -notcontains $_ -and -not (Es-ProcesoDeMods $_) })
+}
+
+# Cerrados que pueden volver a abrirse solos y conviene revisar (sin los widgets, que Windows reabre siempre)
+function Get-Relanzados([string[]]$Cerrados, [string[]]$Ignorar) {
+    return @($Cerrados | Where-Object { $_ -and $Ignorar -notcontains $_ } | Select-Object -Unique)
 }
 
 # Título de una ventana con cambios sin guardar ("*Documento" o "Documento*")
@@ -169,6 +198,7 @@ function Aplicar-CerrarApps {
     # Un proceso cerrado a la fuerza tarda unos instantes en desaparecer: esperar hasta $ms antes de decidir.
     $esperarSalida = { param($n, $ms) $lim = (Get-Date).AddMilliseconds($ms); while ((Get-Date) -lt $lim -and (& $deEsteUsuario $n).Count -gt 0) { Esperar 250 }; return ((& $deEsteUsuario $n).Count -eq 0) }
 
+    $cerradosFondo = New-Object System.Collections.ArrayList
     # 1) Programas de fondo: X y, si siguen, a la fuerza
     foreach ($n in (Get-ListaACerrar $par $extra)) {
         $procs = & $deEsteUsuario $n
@@ -184,7 +214,27 @@ function Aplicar-CerrarApps {
             continue
         }
         & $agregar $info
+        [void]$cerradosFondo.Add($n)
         [void]$detalles.Add("Cerrado: $n")
+    }
+
+    # 1b) Copilot y otras IA en segundo plano (0.1.21), igual que los programas de fondo
+    $nombresIA = @(Get-Process -ErrorAction SilentlyContinue | Where-Object { $_.SessionId -eq $sesion -and $propios -notcontains $_.Id } | Where-Object {
+        $r = $null; try { $r = $_.Path } catch { }
+        Es-ProcesoIA $_.ProcessName $r } | ForEach-Object { $_.ProcessName } | Select-Object -Unique)
+    foreach ($n in $nombresIA) {
+        if ($extra -contains $n -or $cerradosFondo -contains $n) { continue }
+        $procs = & $deEsteUsuario $n
+        if ($procs.Count -eq 0) { continue }
+        if ($Prueba) { [void]$detalles.Add("Se cerraría (IA): $n"); continue }
+        $info = Get-InfoReabrir $n $procs $todos
+        foreach ($p in $procs) { if ($p.MainWindowHandle -ne [IntPtr]::Zero) { [void]$p.CloseMainWindow() } }
+        Esperar 1500
+        & $deEsteUsuario $n | Stop-Process -Force -ErrorAction SilentlyContinue
+        if (-not (& $esperarSalida $n 3000)) { [void]$avisos.Add("$n no se pudo cerrar"); continue }
+        & $agregar $info
+        [void]$cerradosFondo.Add($n)
+        [void]$detalles.Add("Cerrado: $n (IA)")
     }
 
     # 2) Navegadores y documentos: solo como al pulsar la X
@@ -244,6 +294,18 @@ function Aplicar-CerrarApps {
                     [void]$detalles.Add(('Cerrado: Claude{0}' -f $(if ($hijos.Count -gt 0) { " (y $($hijos.Count) consola(s) que había abierto)" } else { '' })))
                 }
             }
+        }
+    }
+
+    # 4b) Lo que se vuelve a abrir solo (lo relanza otro programa): se cierra una vez más
+    $vueltos = @(Get-Relanzados @($cerradosFondo) $Script:RelanzaWindows)
+    if (-not $Prueba -and $vueltos.Count -gt 0) {
+        Esperar 2500
+        foreach ($n in $vueltos) {
+            if ((& $deEsteUsuario $n).Count -eq 0) { continue }
+            & $deEsteUsuario $n | Stop-Process -Force -ErrorAction SilentlyContinue
+            if (& $esperarSalida $n 3000) { [void]$detalles.Add("${n}: se volvió a abrir solo y se cerró otra vez") }
+            else { [void]$avisos.Add("$n se vuelve a abrir solo (lo abre otro programa)") }
         }
     }
 

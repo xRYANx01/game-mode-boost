@@ -175,7 +175,7 @@ function New-PlanOptimizacion {
     $pocaRam = ([double]$Perfil.RAM.TotalGB -lt 12)
     $cerrarClaude = ($Config.CerrarClaude -ne $false)
     [void]$acciones.Add([pscustomobject]@{ Id = 'CerrarApps'; Admin = $false
-        Texto = $(if ($cerrarClaude) { 'Cerrar navegadores, Claude y programas que trabajan en segundo plano' } else { 'Cerrar navegadores y programas que trabajan en segundo plano (Claude se queda abierto porque así está en Game Mode Settings > Plan y opciones)' })
+        Texto = $(if ($cerrarClaude) { 'Cerrar navegadores, Claude, Copilot y otras IA, y programas que trabajan en segundo plano' } else { 'Cerrar navegadores, Copilot y otras IA, y programas que trabajan en segundo plano (Claude se queda abierto porque así está en Game Mode Settings > Plan y opciones)' })
         Parametros = [pscustomobject]@{ CerrarClaude = $cerrarClaude; Explorador = ($Nivel -ge 2 -or $pocaRam)
                                         CerrarRadeon = ([bool]($Perfil.Hibrida -and $Perfil.GPUJuego -and $Perfil.GPUJuego.Marca -ne 'AMD')) } })
     [void]$acciones.Add([pscustomobject]@{ Id = 'AjustesWindows'; Admin = $false
