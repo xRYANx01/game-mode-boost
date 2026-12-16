@@ -1,5 +1,12 @@
 # Cambios
 
+## 0.1.20 (16 dic 2026) - límites en porcentaje de cada equipo
+- **Ventiladores (laptops Acer):** ya no buscan unos 6000 RPM fijos, que eran el valor de la laptop donde se hicieron las pruebas. La primera vez que Boost los pone en personalizado mide hasta dónde llega cada ventilador en ese equipo (unos 24 segundos al 60 % y al 85 % de potencia, nunca al 100 %) y luego los deja en un 86 % de ese máximo. Si no puede medirlos, los deja en automático. La calibración guardada por versiones anteriores se vuelve a medir una vez.
+- **Gráfica NVIDIA:** el freno por calor ya no es 80 °C fijos. Se lee de la gráfica la temperatura a la que ella misma se frena y el freno de Boost queda en un 92 % de ella en laptops (90 % en escritorio). En la laptop de pruebas sigue saliendo 80 °C. Si la gráfica no informa ese dato, se usan 80 °C y 83 °C como antes.
+- **Procesador:** "caliente" pasa a ser el 90 % de su temperatura máxima y "fresco" el 80 %. En Intel sigue siendo 90 °C; en AMD, 86 °C. Lo usan el impulso del procesador, el autoajuste y el resumen de cada partida.
+- **Game Mode Settings > Equipo y pantallas** muestra estos límites del equipo en porcentaje y, cuando ya se midieron, las RPM máximas de cada ventilador.
+- **Claude abierto:** si en *Plan y opciones* está apagado "Cerrar Claude mientras juego", el plan ahora lo dice al aplicar, para que no parezca un fallo.
+
 ## 0.1.19 (16 dic 2026) - desinstalar con un botón y avisos de Windows explicados
 - **Desinstalar Game Mode Boost** (*Game Mode Settings > Acerca de*): pregunta antes y, en orden, deja la PC como estaba si Boost seguía activo, devuelve si lo eliges los ajustes que cambió en tus juegos, quita sus tareas de Windows y su copia en *Archivos de programa*, quita sus accesos del escritorio y, al cerrar la ventana, borra sus datos y sus propios archivos. Si algo no se puede deshacer (por ejemplo, un juego abierto), se detiene sin borrar nada.
   - Solo borra los archivos que trae el zip. La carpeta misma se borra si queda vacía y se llama como la app, así que nunca borra Descargas ni el Escritorio aunque hayas extraído el zip ahí.

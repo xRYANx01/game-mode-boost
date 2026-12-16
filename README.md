@@ -3,7 +3,7 @@
 **Game Mode Boost** deja una PC con Windows lista para jugar con **un clic** y la devuelve a como estaba con **otro clic**.
 Analiza los componentes del equipo donde corre y adapta sus ajustes a ese equipo: no hace falta configurar nada.
 
-> Versión de prueba 0.1.19. Si algo falla, usa **Game Mode Settings > Registro > Enviar registro** y abre un reporte aquí en GitHub.
+> Versión de prueba 0.1.20. Si algo falla, usa **Game Mode Settings > Registro > Enviar registro** y abre un reporte aquí en GitHub.
 
 ## Qué trae
 
@@ -20,8 +20,8 @@ Analiza los componentes del equipo donde corre y adapta sus ajustes a ese equipo
 3. **Primera prueba**: la primera vez te pide jugar 10 a 15 minutos en tus condiciones normales. No da por hecho que tienes aire acondicionado: con esa partida ve cuánto se calientan tu procesador y tu gráfica.
 4. **Ajusta**:
    - Pone la pantalla donde juegas a su frecuencia máxima. Si una laptop está duplicada en una TV o un monitor, la imagen queda solo en esa pantalla mientras juegas. En una PC de escritorio avisa si el monitor está conectado a la placa base en vez de a la tarjeta gráfica.
-   - En laptops apaga el turbo del procesador (99 %, sin impulso y energía Equilibrada: mucho menos calor por pocos FPS). En laptops Acer compatibles con NitroSense pone los ventiladores a unos 6000 RPM.
-   - En gráficas NVIDIA limita el reloj a un porcentaje de su máximo de fábrica (85 % en laptops, 92 % en escritorio, en el nivel 3) y, si pasa de 80 °C (83 °C en escritorio) durante 30 segundos seguidos, lo baja un poco más el resto de la partida.
+   - En laptops apaga el turbo del procesador (99 %, sin impulso y energía Equilibrada: mucho menos calor por pocos FPS). En laptops Acer compatibles con NitroSense pone los ventiladores a un 86 % de lo que da cada uno en ese equipo (la primera vez mide hasta dónde llegan, sin pasar del 85 % de potencia).
+   - En gráficas NVIDIA limita el reloj a un porcentaje de su máximo de fábrica (85 % en laptops, 92 % en escritorio, en el nivel 3) y, si se acerca a la temperatura a la que esa gráfica se frena sola (un 92 % de ella en laptops y un 90 % en escritorio; 80 °C y 83 °C si la gráfica no la informa) durante 30 segundos seguidos, lo baja un poco más el resto de la partida. Lo mismo con el procesador: "caliente" es el 90 % de su temperatura máxima.
    - Con RivaTuner instalado, pone un tope de FPS igual a los Hz de tu pantalla: los cuadros de más no se ven y solo calientan.
    - Cuando detecta el juego (nivel 2 o más), le da prioridad alta, en laptops con dos gráficas le pide a Windows la dedicada y cierra la tienda que no usa (Steam o Epic).
 5. **Aprende** (opcional): si marcas *Permitir autoajuste*, después de cada partida de 5 minutos o más sube o baja un poco el límite de la gráfica según su temperatura, sin pasar nunca del 92 % en laptops.

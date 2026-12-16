@@ -45,7 +45,7 @@ if ($csv -and $inicio -and $csv.LastWriteTime -gt $inicio) {
             $calibPrev = Leer-Calibracion
             $limite = Get-LimiteGPU $perfil ([int]$diario.Nivel) $calibPrev
         }
-        $resumen = Resumir-Partida $filas
+        $resumen = Resumir-Partida $filas (Get-UmbralCalorCPU $perfil)
         $aprendizaje = Aprender-DePartida -Resumen $resumen -Calibracion (Leer-Calibracion) -Perfil $perfil -AutoajustePermitido ([bool]$config.AutoajustePermitido) -LimiteUsado $limite
         if ($aprendizaje.Cambio -and -not $Prueba) { Guardar-Calibracion $aprendizaje.Calibracion }
         Escribir-Log ("Partida: {0} s, FPS {1}, CPU máx {2}, GPU máx {3}" -f $resumen.Segundos, $resumen.FPS_media, $resumen.CPU_max, $resumen.GPU_max)

@@ -70,6 +70,7 @@ function Completar-Perfil($P) {
         if ($null -eq $g.VRAM_MB) { $g | Add-Member -Force NoteProperty VRAM_MB 0 }
         if ($null -eq $g.Integrada) { $g | Add-Member -Force NoteProperty Integrada (Test-GPUIntegrada $g.Nombre ([int]$g.VRAM_MB)) }
         if ($null -eq $g.MaxMHz) { $g | Add-Member -Force NoteProperty MaxMHz 0 }
+        if ($null -eq $g.TempLimite) { $g | Add-Member -Force NoteProperty TempLimite 0 }
         $g | Add-Member -Force NoteProperty Clase (Get-ClaseGPU $g.Nombre ([int]$g.VRAM_MB) ([bool]$g.Integrada))
         $ref = 0
         if ($g.Marca -eq 'NVIDIA' -and -not $g.Integrada) { $ref = Get-MaxBoostConocido $g.Nombre ([bool]($P.Tipo -eq 'Laptop' -or $g.Nombre -match '(?i)laptop')) }
@@ -139,15 +140,35 @@ function Buscar-Programa([string[]]$Rutas) {
     return ''
 }
 
+# Temperatura a la que cada gráfica NVIDIA empieza a frenarse sola, en el orden de
+# nvidia-smi -q (función pura sobre su texto). 0 si el controlador no la da.
+function Get-TempsLimiteDeTexto([string[]]$Lineas) {
+    $res = New-Object System.Collections.ArrayList
+    $actual = -1; $obj = 0
+    foreach ($l in @($Lineas)) {
+        if ($l -match '^GPU [0-9A-Fa-f]{4,}:') { if ($actual -ge 0) { [void]$res.Add($actual) }; $actual = 0; $obj = 0; continue }
+        if ($actual -lt 0) { continue }
+        if ($l -match 'GPU Slowdown Temp\s*:\s*(\d+)') { $actual = [int]$Matches[1] }
+        elseif ($actual -eq 0 -and $l -match 'GPU Max Operating Temp\s*:\s*(\d+)') { $actual = [int]$Matches[1] }
+    }
+    if ($actual -ge 0) { [void]$res.Add($actual) }
+    return @($res)
+}
+
 function Leer-NvidiaSmi([string]$Smi) {
-    # Devuelve nombre -> @{ MaxMHz; VRAM_MB; Driver }
+    # Devuelve nombre -> @{ MaxMHz; VRAM_MB; Driver; TempLimite }
     $res = @{}
     if (-not $Smi) { return $res }
     try {
-        $lineas = & $Smi --query-gpu=name,clocks.max.graphics,memory.total,driver_version --format=csv,noheader,nounits 2>$null
+        $lineas = @(& $Smi --query-gpu=name,clocks.max.graphics,memory.total,driver_version --format=csv,noheader,nounits 2>$null)
+        $temps = @()
+        try { $temps = @(Get-TempsLimiteDeTexto @(& $Smi -q -d TEMPERATURE 2>$null)) } catch { }
+        $i = 0
         foreach ($l in $lineas) {
             $c = $l -split ',\s*'
-            if ($c.Count -ge 4) { $res[$c[0].Trim()] = @{ MaxMHz = [int]$c[1]; VRAM_MB = [int]$c[2]; Driver = $c[3].Trim() } }
+            $t = if ($i -lt $temps.Count) { [int]$temps[$i] } else { 0 }
+            if ($c.Count -ge 4) { $res[$c[0].Trim()] = @{ MaxMHz = [int]$c[1]; VRAM_MB = [int]$c[2]; Driver = $c[3].Trim(); TempLimite = $t } }
+            $i++
         }
     } catch { }
     return $res
@@ -186,10 +207,10 @@ function Get-PerfilEquipo {
         $mb = 0
         if ($vram.ContainsKey($v.Name)) { $mb = $vram[$v.Name] }
         elseif ($v.AdapterRAM) { $mb = [int]([double]$v.AdapterRAM / 1MB) }
-        $max = 0; $drv = $v.DriverVersion
-        foreach ($k in $nv.Keys) { if ($v.Name -like "*$k*" -or $k -like "*$($v.Name)*") { $max = $nv[$k].MaxMHz; $mb = [math]::Max($mb, $nv[$k].VRAM_MB); $drv = $nv[$k].Driver } }
+        $max = 0; $drv = $v.DriverVersion; $tlim = 0
+        foreach ($k in $nv.Keys) { if ($v.Name -like "*$k*" -or $k -like "*$($v.Name)*") { $max = $nv[$k].MaxMHz; $mb = [math]::Max($mb, $nv[$k].VRAM_MB); $drv = $nv[$k].Driver; $tlim = [int]$nv[$k].TempLimite } }
         $gpus += [pscustomobject]@{
-            Nombre = $v.Name.Trim(); VRAM_MB = $mb; MaxMHz = $max; Driver = $drv
+            Nombre = $v.Name.Trim(); VRAM_MB = $mb; MaxMHz = $max; Driver = $drv; TempLimite = $tlim
             HzActual = [int]$v.CurrentRefreshRate; PCI = (Get-ClavePCI ([string]$v.PNPDeviceID))
         }
     }

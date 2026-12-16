@@ -215,14 +215,47 @@ function Restaurar-Monitor($Datos) {
 
 # ---------- Ventiladores de Acer (firmware, lo mismo que usa NitroSense) ----------
 # Ventilador CPU = id 1, GPU = id 4; modo 1 = automático, 3 = personalizado;
-# perfil 1 = Equilibrado, 4 = Rendimiento. Objetivo: unos 6000 RPM, nunca al máximo.
-$Script:RpmMin = 5800; $Script:RpmMax = 6300; $Script:RpmObjetivo = 6000; $Script:PctMax = 92
+# perfil 1 = Equilibrado, 4 = Rendimiento.
+# Todo va en PORCENTAJE del máximo de cada ventilador, no en RPM fijas: en la laptop
+# de pruebas 6000 de unas 7000 RPM es un 86 %, pero otra laptop puede llegar solo a
+# 5000 RPM. El máximo se calcula con dos lecturas (60 % y 85 %) sin llevarlos nunca al 100 %.
+$Script:FraccionObjetivo = $(if ($Script:FraccionObjetivoVent) { $Script:FraccionObjetivoVent } else { 0.86 }); $Script:FraccionMargen = 0.035; $Script:PctMin = 50; $Script:PctMax = 92
+$Script:PctMedida = @(60, 85)
 
-# Siguiente porcentaje para acercarse al objetivo (función pura)
-function Get-PctVentilador([int]$Pct, [int]$Rpm) {
-    if ($Rpm -ge $Script:RpmMin -and $Rpm -le $Script:RpmMax) { return $Pct }
-    $nuevo = if ($Rpm -gt 300) { [math]::Round($Pct * $Script:RpmObjetivo / $Rpm) } else { $Pct + 10 }
-    return [int][math]::Max(50, [math]::Min($Script:PctMax, $nuevo))
+# Máximo de RPM de un ventilador a partir de dos lecturas (función pura).
+# Con una sola lectura válida se supone que las RPM crecen en proporción al porcentaje.
+function Get-RpmMaximo([int]$Pct1, [int]$Rpm1, [int]$Pct2, [int]$Rpm2) {
+    $max = 0
+    if ($Pct2 -gt $Pct1 -and $Rpm1 -gt 300 -and $Rpm2 -gt $Rpm1) {
+        $pendiente = ($Rpm2 - $Rpm1) / [double]($Pct2 - $Pct1)
+        $max = $Rpm2 + $pendiente * (100 - $Pct2)
+    } elseif ($Pct2 -gt 0 -and $Rpm2 -gt 300) { $max = $Rpm2 * 100.0 / $Pct2 }
+    elseif ($Pct1 -gt 0 -and $Rpm1 -gt 300) { $max = $Rpm1 * 100.0 / $Pct1 }
+    if ($max -le 0) { return 0 }
+    $max = [math]::Max($max, [math]::Max($Rpm1, $Rpm2))
+    return [int]([math]::Round($max / 50) * 50)
+}
+
+# RPM objetivo y margen para un ventilador de este equipo (función pura)
+function Get-ObjetivoVentilador([int]$RpmMaximo) {
+    if ($RpmMaximo -le 0) { return $null }
+    $obj = [int][math]::Round($RpmMaximo * $Script:FraccionObjetivo)
+    $m = [int][math]::Round($RpmMaximo * $Script:FraccionMargen)
+    return [pscustomobject]@{ Objetivo = $obj; Min = $obj - $m; Max = $obj + $m }
+}
+
+# Siguiente porcentaje para acercarse al objetivo de ESTE ventilador (función pura)
+function Get-PctVentilador([int]$Pct, [int]$Rpm, [int]$RpmMaximo) {
+    $o = Get-ObjetivoVentilador $RpmMaximo
+    if (-not $o) { return [int][math]::Max($Script:PctMin, [math]::Min($Script:PctMax, [math]::Round($Script:FraccionObjetivo * 100))) }
+    if ($Rpm -ge $o.Min -and $Rpm -le $o.Max) { return $Pct }
+    $nuevo = if ($Rpm -gt 300) { [math]::Round($Pct * $o.Objetivo / $Rpm) } else { $Pct + 10 }
+    return [int][math]::Max($Script:PctMin, [math]::Min($Script:PctMax, $nuevo))
+}
+
+# La calibración guardada sirve si trae el máximo de cada ventilador (desde la 0.1.20)
+function Test-CalibracionVentiladores($Cal) {
+    return [bool]($Cal -and [int]$Cal.MaxCPU -gt 0 -and [int]$Cal.MaxGPU -gt 0 -and [int]$Cal.CPU -gt 0 -and [int]$Cal.GPU -gt 0)
 }
 
 function Acer([string]$Metodo, [uint64]$Entrada) {
@@ -257,25 +290,45 @@ function Aplicar-VentiladoresAcer {
     [void](Poner-PerfilAcer 4); Esperar 800
     if ((Leer-VentiladoresAcer).Perfil -eq 4) { $det += 'Modo Rendimiento de Acer' } else { [void](Poner-PerfilAcer $antes.Perfil); $det += 'El modo Rendimiento de Acer no respondió (se deja como estaba)' }
     $cal = Leer-Json (Get-RutaDatos 'ventiladores.json')
-    $pct = @(85, 85)
-    if ($cal -and [int]$cal.CPU -gt 0) { $pct = @([int]$cal.CPU, [int]$cal.GPU) }
     [void](Poner-ModosAcer 3 3)
+    if (Test-CalibracionVentiladores $cal) {
+        $maxRpm = @([int]$cal.MaxCPU, [int]$cal.MaxGPU); $pct = @([int]$cal.CPU, [int]$cal.GPU)
+    } else {
+        # Primera vez en este equipo (o calibración de antes de la 0.1.20, que usaba RPM fijas):
+        # dos lecturas para saber hasta dónde llega cada ventilador, sin pasar del 85 %.
+        $lect = @()
+        foreach ($pm in $Script:PctMedida) {
+            [void](Poner-VelocidadAcer 1 $pm); [void](Poner-VelocidadAcer 4 $pm)
+            Esperar 12000
+            $lect += , (Leer-RPMAcer)
+            Escribir-Log ("Medida de ventiladores al {0}%: CPU {1} RPM, GPU {2} RPM" -f $pm, $lect[-1][0], $lect[-1][1])
+        }
+        $maxRpm = @((Get-RpmMaximo $Script:PctMedida[0] $lect[0][0] $Script:PctMedida[1] $lect[1][0]),
+                    (Get-RpmMaximo $Script:PctMedida[0] $lect[0][1] $Script:PctMedida[1] $lect[1][1]))
+        Escribir-Log ("Máximo calculado de los ventiladores: CPU {0} RPM, GPU {1} RPM" -f $maxRpm[0], $maxRpm[1])
+        if ($maxRpm[0] -lt 1000 -or $maxRpm[1] -lt 1000) {
+            [void](Poner-ModosAcer 1 1)
+            return [pscustomobject]@{ Ok = $false; Texto = 'No se pudo medir hasta dónde llegan los ventiladores: se dejan en automático' }
+        }
+        $pct = @((Get-PctVentilador $Script:PctMedida[1] $lect[1][0] $maxRpm[0]), (Get-PctVentilador $Script:PctMedida[1] $lect[1][1] $maxRpm[1]))
+    }
     $rpm = @(0, 0); $ok = $false
     for ($n = 0; $n -lt 5; $n++) {
         [void](Poner-VelocidadAcer 1 $pct[0]); [void](Poner-VelocidadAcer 4 $pct[1])
         Esperar 12000   # los ventiladores tardan en estabilizarse
         $rpm = Leer-RPMAcer
         Escribir-Log ("Ventiladores {0}%/{1}% -> CPU {2} RPM, GPU {3} RPM" -f $pct[0], $pct[1], $rpm[0], $rpm[1])
-        $nuevo = @((Get-PctVentilador $pct[0] $rpm[0]), (Get-PctVentilador $pct[1] $rpm[1]))
+        $nuevo = @((Get-PctVentilador $pct[0] $rpm[0] $maxRpm[0]), (Get-PctVentilador $pct[1] $rpm[1] $maxRpm[1]))
         $ok = ($nuevo[0] -eq $pct[0] -and $nuevo[1] -eq $pct[1])
         if ($ok) { break }
         if ($nuevo[0] -eq $pct[0] -and $nuevo[1] -eq $pct[1]) { break }
         $pct = $nuevo
     }
     $m = Leer-VentiladoresAcer
-    if ($m -and $m.ModoCPU -eq 3 -and $m.ModoGPU -eq 3 -and $rpm[0] -ge 3000 -and $rpm[1] -ge 3000) {
-        Guardar-Json (Get-RutaDatos 'ventiladores.json') ([pscustomobject]@{ CPU = $pct[0]; GPU = $pct[1]; Objetivo = $Script:RpmObjetivo })
-        $t = 'Ventiladores personalizados: CPU {0} RPM, GPU {1} RPM ({2})' -f $rpm[0], $rpm[1], ($det -join '; ')
+    $minimo = @([int]($maxRpm[0] * 0.5), [int]($maxRpm[1] * 0.5))
+    if ($m -and $m.ModoCPU -eq 3 -and $m.ModoGPU -eq 3 -and $rpm[0] -ge $minimo[0] -and $rpm[1] -ge $minimo[1]) {
+        Guardar-Json (Get-RutaDatos 'ventiladores.json') ([pscustomobject]@{ CPU = $pct[0]; GPU = $pct[1]; MaxCPU = $maxRpm[0]; MaxGPU = $maxRpm[1]; Fraccion = $Script:FraccionObjetivo })
+        $t = 'Ventiladores personalizados: CPU {0} RPM ({1} % de su máximo), GPU {2} RPM ({3} % de su máximo) ({4})' -f $rpm[0], [int][math]::Round(100.0 * $rpm[0] / $maxRpm[0]), $rpm[1], [int][math]::Round(100.0 * $rpm[1] / $maxRpm[1]), ($det -join '; ')
         return [pscustomobject]@{ Ok = $true; Texto = $t }
     }
     [void](Poner-ModosAcer 1 1)

@@ -302,9 +302,9 @@ Comprobar 'Afterburner: sin atajo' ($null -eq (Get-TeclaMonitorDeCfg @('[Setting
 Comprobar 'nombre de la tecla F11' ((Get-NombreTecla 0x7A) -eq 'F11')
 $osd = Set-ValorEnableOSD @('[OSD]', 'EnableOSD=0', 'Otra=1') 1
 Comprobar 'RivaTuner: enciende el monitor sin tocar lo demás' ((Get-ValorEnableOSD $osd.Lineas) -eq 1 -and $osd.Habia -and ($osd.Lineas -join ',') -match 'Otra=1')
-Comprobar 'ventiladores: dentro del objetivo no cambia' ((Get-PctVentilador 80 6000) -eq 80)
-Comprobar 'ventiladores: nunca pasa del 92 %' ((Get-PctVentilador 90 3000) -eq 92)
-Comprobar 'ventiladores: baja si van muy rápido' ((Get-PctVentilador 90 7000) -lt 90)
+Comprobar 'ventiladores: dentro del objetivo no cambia' ((Get-PctVentilador 80 6000 7000) -eq 80)
+Comprobar 'ventiladores: nunca pasa del 92 %' ((Get-PctVentilador 90 3000 7000) -eq 92)
+Comprobar 'ventiladores: baja si van muy rápido' ((Get-PctVentilador 90 7000 7000) -lt 90)
 
 $procs = @([pscustomobject]@{ ProcessId = 10; ParentProcessId = 1; Name = 'claude.exe' }, [pscustomobject]@{ ProcessId = 20; ParentProcessId = 10; Name = 'cmd.exe' },
            [pscustomobject]@{ ProcessId = 30; ParentProcessId = 20; Name = 'powershell.exe' }, [pscustomobject]@{ ProcessId = 40; ParentProcessId = 10; Name = 'node.exe' })
@@ -917,6 +917,49 @@ Comprobar 'Settings no cierra la ventanita de carga dentro de Shown' ($codAj4 -n
 Comprobar 'Boost también cierra la ventanita antes de su ventana' ((Get-Content (Join-Path $app 'ModoJuego.ps1') -Raw) -match 'Cerrar-Cargando \$cargando')
 Comprobar 'los cuadros de texto de Settings usan la fuente fija (sin choque $mono/$Mono)' ($codAj4 -notmatch 'function Texto\([^)]*\$mono\b' -and $codAj4 -match 'if \(\$ConMono\) \{ \$Mono \}')
 Comprobar 'la ventanita de carga se ensancha si el título no cabe' ((Get-Content (Join-Path $app 'Interfaz.ps1') -Raw) -match 'MeasureText\(\$t1\.Text')
+
+Write-Host '0.1.20) Ventiladores y temperaturas en porcentaje de cada equipo'
+# Ejemplo de Ryan: 6000 de 7000 RPM sirve en su laptop, pero otra puede llegar solo a 5000.
+$o7 = Get-ObjetivoVentilador 7000; $o5 = Get-ObjetivoVentilador 5000
+Comprobar 'ventiladores: objetivo = 86 % del máximo de cada equipo (7000 -> ~6020, 5000 -> 4300)' ($o7.Objetivo -eq 6020 -and $o5.Objetivo -eq 4300)
+Comprobar 'ventiladores: con 5000 RPM de máximo nunca busca 6000' ($o5.Max -lt 5000 -and $o5.Objetivo -lt 6000)
+Comprobar 'ventiladores: 6000 RPM en una laptop de 5000 de máximo es imposible y baja el %' ((Get-PctVentilador 85 4900 5000) -lt 85)
+Comprobar 'ventiladores: 4300 de 5000 ya está en el objetivo' ((Get-PctVentilador 80 4300 5000) -eq 80)
+Comprobar 'ventiladores: la misma lectura sube el % en la laptop de 7000' ((Get-PctVentilador 80 4300 7000) -gt 80)
+Comprobar 'ventiladores: máximo con dos lecturas (60 % 4400, 85 % 6000 -> unas 6950)' ((Get-RpmMaximo 60 4400 85 6000) -eq 6950)
+Comprobar 'ventiladores: máximo con una sola lectura' ((Get-RpmMaximo 0 0 85 4250) -eq 5000)
+Comprobar 'ventiladores: sin lecturas no inventa un máximo' ((Get-RpmMaximo 60 0 85 0) -eq 0)
+Comprobar 'ventiladores: la medida nunca pasa del 85 %' (($Script:PctMedida | Measure-Object -Maximum).Maximum -le 85)
+Comprobar 'ventiladores: calibración vieja (RPM fijas) se vuelve a medir' (-not (Test-CalibracionVentiladores ([pscustomobject]@{ CPU = 80; GPU = 82; Objetivo = 6000 })))
+Comprobar 'ventiladores: calibración nueva se usa' (Test-CalibracionVentiladores ([pscustomobject]@{ CPU = 80; GPU = 82; MaxCPU = 7000; MaxGPU = 6900 }))
+$codMon = Get-Content (Join-Path $app 'Monitor.ps1') -Raw
+Comprobar 'ventiladores: sin RPM fijas en el código' ($codMon -notmatch 'RpmObjetivo|-ge 3000' -and $codMon -notmatch '\$Script:Rpm(Min|Max)\s*=')
+Comprobar 'el plan no promete 6000 RPM' (((Get-Content (Join-Path $app 'Plan.ps1') -Raw) -notmatch '6000 RPM'))
+# Temperaturas
+$intel = [pscustomobject]@{ Tipo = 'Laptop'; CPU = [pscustomobject]@{ Nombre = '13th Gen Intel(R) Core(TM) i5-13420H' } }
+$amd = [pscustomobject]@{ Tipo = 'Laptop'; CPU = [pscustomobject]@{ Nombre = 'AMD Ryzen 7 7735HS with Radeon Graphics' } }
+Comprobar 'procesador Intel: caliente desde 90 °C (90 % de 100)' ((Get-UmbralCalorCPU $intel) -eq 90)
+Comprobar 'procesador AMD: caliente desde 86 °C (90 % de 95)' ((Get-UmbralCalorCPU $amd) -eq 86)
+Comprobar 'procesador AMD: fresco por debajo de 76 °C' ((Get-UmbralFrescoCPU $amd) -eq 76)
+Comprobar 'gráfica laptop que se frena a 87 °C: freno a 80 °C (como la A)' ((Get-FrenoTempGPU ([pscustomobject]@{ TempLimite = 87 }) $true).Grados -eq 80)
+Comprobar 'gráfica laptop que se frena a 80 °C: freno más bajo, a 74 °C' ((Get-FrenoTempGPU ([pscustomobject]@{ TempLimite = 80 }) $true).Grados -eq 74)
+Comprobar 'gráfica de sobremesa que se frena a 93 °C: freno a 84 °C' ((Get-FrenoTempGPU ([pscustomobject]@{ TempLimite = 93 }) $false).Grados -eq 84)
+Comprobar 'gráfica sin dato: valor típico 80/83 °C' ((Get-FrenoTempGPU ([pscustomobject]@{ TempLimite = 0 }) $true).Grados -eq 80 -and (Get-FrenoTempGPU $null $false).Grados -eq 83)
+$txtT = @('==============NVSMI LOG==============', 'GPU 00000000:01:00.0', '    Temperature', '        GPU Current Temp            : 45 C', '        GPU Slowdown Temp           : 87 C', '        GPU Max Operating Temp      : 105 C',
+          'GPU 00000000:02:00.0', '        GPU Max Operating Temp      : 90 C', 'GPU 00000000:03:00.0', '        GPU Slowdown Temp           : N/A')
+$tl = @(Get-TempsLimiteDeTexto $txtT)
+Comprobar 'nvidia-smi: lee la temperatura de freno de cada gráfica' ($tl.Count -eq 3 -and $tl[0] -eq 87 -and $tl[1] -eq 90 -and $tl[2] -eq 0)
+$acerT = Get-PerfilEquipo -Simulado (Join-Path $raiz 'pruebas\equipos\01-acer-nitro-v15-rtx4050.json')
+$acerT.GPUJuego.TempLimite = 80
+Comprobar 'el límite de la gráfica usa el freno de ESE equipo' ((Get-LimiteGPU $acerT 3 $null).FrenoC -eq 74)
+$part = @(1..200 | ForEach-Object { [pscustomobject]@{ FPS = 60; CPU_C = 87; GPU_C = 70; Juego = 'X' } })
+Comprobar 'partida: segundos calientes según el umbral de ese procesador' ((Resumir-Partida $part 86).CPU_seg90 -gt 0 -and (Resumir-Partida $part 90).CPU_seg90 -eq 0)
+$lin = @(Get-LineasLimitesEquipo $acerT ([pscustomobject]@{ MaxCPU = 7000; MaxGPU = 6900 }))
+Comprobar 'Settings muestra los límites de este equipo en %' (($lin -join ' ') -match '90 % de su máximo' -and ($lin -join ' ') -match '7000 RPM' -and ($lin -join ' ') -match '86 %')
+# Claude: si se dejó abierto, el plan lo dice
+$planSinClaude = New-PlanOptimizacion -Perfil $acerT -Config ([pscustomobject]@{ PantallaExterna = 'auto'; CerrarClaude = $false; Ventiladores = $true; TeclaMonitor = ''; RTSSFueraEpic = $false; PantallaJuegos = @() })
+Comprobar 'plan: avisa que Claude se queda abierto y dónde cambiarlo' ((@($planSinClaude.Acciones | ForEach-Object { $_.Texto }) -join ' ') -match 'Claude se queda abierto')
+Comprobar 'Claude se cierra por defecto' ((Leer-Config).CerrarClaude -eq $true)
 
 Remove-Item $datos -Recurse -Force -ErrorAction SilentlyContinue
 Write-Host ''

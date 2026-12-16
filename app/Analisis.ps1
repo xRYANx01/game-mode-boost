@@ -33,7 +33,7 @@ function Media-PeorPorCiento([double[]]$v, [double]$P) {
 }
 function Maximo([double[]]$v) { if (-not $v -or $v.Count -eq 0) { return $null }; return [math]::Round((($v | Measure-Object -Maximum).Maximum), 1) }
 
-function Resumir-Partida($Filas) {
+function Resumir-Partida($Filas, [int]$UmbralCPU = 90) {
     $Filas = @($Filas)
     # El primer minuto (cargas, menús, shaders) no cuenta si la partida es larga.
     if ($Filas.Count -ge 180) { $Filas = @($Filas | Select-Object -Skip 60) }
@@ -50,7 +50,7 @@ function Resumir-Partida($Filas) {
         Segundos = $base.Count; Juego = $juego
         FPS_media = Media $fps; FPS_max = Maximo $fps; FPS_1bajo = (Media-PeorPorCiento $fps 1)
         CPU_media = Media $cpu; CPU_max = Maximo $cpu; CPU_p95 = $(if ($cpu.Count) { Percentil $cpu 95 } else { $null })
-        CPU_seg90 = @($cpu | Where-Object { $_ -ge 90 }).Count
+        CPU_seg90 = @($cpu | Where-Object { $_ -ge $UmbralCPU }).Count   # segundos al 90 % o más de su máximo
         GPU_media = Media $gpu; GPU_max = Maximo $gpu; GPU_p95 = $(if ($gpu.Count) { Percentil $gpu 95 } else { $null })
         GPU_W_media = Media $w
         CPU_uso_media = Media (Numeros $base 'CPU_Uso'); VRAM_max = Maximo (Numeros $base 'VRAM_MB')
@@ -96,8 +96,9 @@ function Aprender-DePartida {
         if ($gpuP -gt 0) { $nueva.GPU_p95 = [math]::Round(0.7 * [double]$nueva.GPU_p95 + 0.3 * $gpuP, 1) }
         $nueva.CPU_seg90 = [int]$Resumen.CPU_seg90
     }
-    if ($cpuP -ge 90 -and $Perfil.Tipo -eq 'Laptop') {
-        [void]$notas.Add('El procesador llegó a 90 °C o más: la próxima vez Game Mode Boost apagará el turbo en el nivel Equilibrado.')
+    $umbralCPU = if ($Perfil) { Get-UmbralCalorCPU $Perfil } else { 90 }
+    if ($cpuP -ge $umbralCPU -and $Perfil.Tipo -eq 'Laptop') {
+        [void]$notas.Add(('El procesador llegó a {0} °C o más (90 % de su máximo): la próxima vez Game Mode Boost apagará el turbo en el nivel Equilibrado.' -f $umbralCPU))
     }
 
     # Partida sin tope fijo: aprender la velocidad real de la gráfica

@@ -78,6 +78,7 @@ function Texto-Equipo($P, $C) {
     [void]$l.Add("  RivaTuner (FPS y tope de FPS): $(if ($P.Herramientas.RTSS) { 'instalado' } else { 'no encontrado' })")
     [void]$l.Add("  nvidia-smi (límite de la gráfica): $(if ($P.Herramientas.NvidiaSmi) { 'disponible' } else { 'no disponible' })")
     [void]$l.Add("  Control de ventiladores: $(if ($P.ControlVentiladores -eq 'Acer') { 'Acer (el mismo que usa NitroSense)' } else { 'no disponible en este equipo (por ahora solo laptops Acer)' })")
+    foreach ($t in (Get-LineasLimitesEquipo $P (Leer-Json (Get-RutaDatos 'ventiladores.json')))) { [void]$l.Add("  $t") }
     return @($l)
 }
 

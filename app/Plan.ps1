@@ -46,6 +46,49 @@ function Get-HzPrincipal($Perfil, [string]$Modo = 'auto') {
 
 function Redondear-MHz([double]$MHz) { return [int]([math]::Floor($MHz / 10) * 10) }
 
+# ---------- Temperaturas en proporción a los límites de cada equipo ----------
+# Cada procesador y cada gráfica tienen su propio límite; los grados fijos de la laptop
+# de pruebas (80 °C en la gráfica, 90 °C en el procesador) salen de aquí como porcentaje.
+# Procesador: temperatura máxima de fábrica (Intel 100 °C; AMD Ryzen 95 °C, el más común).
+function Get-TempMaxCPU($Perfil) {
+    if ($Perfil.CPU -and [int]$Perfil.CPU.TempMax -gt 0) { return [int]$Perfil.CPU.TempMax }
+    $n = if ($Perfil.CPU) { [string]$Perfil.CPU.Nombre } else { '' }
+    if ($n -match '(?i)\bAMD\b|Ryzen|Athlon') { return 95 }
+    return 100
+}
+# Procesador "caliente": 90 % de su máximo (90 °C en Intel, 86 °C en AMD); "fresco": 80 %.
+function Get-UmbralCalorCPU($Perfil) { return [int][math]::Round((Get-TempMaxCPU $Perfil) * 0.90) }
+function Get-UmbralFrescoCPU($Perfil) { return [int][math]::Round((Get-TempMaxCPU $Perfil) * 0.80) }
+# Límites de ESTE equipo tal como se usan (para Game Mode Settings; función pura)
+function Get-LineasLimitesEquipo($Perfil, $CalVentiladores) {
+    $l = @()
+    $tmax = Get-TempMaxCPU $Perfil
+    $l += ('Procesador: se considera caliente desde {0} °C (90 % de su máximo de {1} °C)' -f (Get-UmbralCalorCPU $Perfil), $tmax)
+    $g = $Perfil.GPUJuego
+    if ($g -and $g.Marca -eq 'NVIDIA' -and -not $g.Integrada) {
+        $fr = Get-FrenoTempGPU $g ([bool]($Perfil.Tipo -eq 'Laptop'))
+        $l += $(if ($fr.Fuente -eq 'limite') { 'Freno por calor de la gráfica: {0} °C ({1} % de los {2} °C a los que se frena sola)' -f $fr.Grados, [int][math]::Round(100.0 * $fr.Grados / $fr.Limite), $fr.Limite } else { 'Freno por calor de la gráfica: {0} °C (valor típico; el controlador no da su límite)' -f $fr.Grados })
+    }
+    if ($Perfil.ControlVentiladores -eq 'Acer') {
+        if ($CalVentiladores -and [int]$CalVentiladores.MaxCPU -gt 0 -and [int]$CalVentiladores.MaxGPU -gt 0) {
+            $l += ('Ventiladores: máximo medido CPU {0} RPM y GPU {1} RPM; Boost los deja en un {2} % de eso' -f [int]$CalVentiladores.MaxCPU, [int]$CalVentiladores.MaxGPU, [int][math]::Round(100 * $Script:FraccionObjetivoVent))
+        } else { $l += ('Ventiladores: su máximo se mide la primera vez que Boost los controla; luego los deja en un {0} % de eso' -f [int][math]::Round(100 * $Script:FraccionObjetivoVent)) }
+    }
+    return $l
+}
+$Script:FraccionObjetivoVent = 0.86   # el mismo valor que $Script:FraccionObjetivo de Monitor.ps1
+
+# Gráfica: freno al 92 % (laptop) o 90 % (sobremesa) de la temperatura a la que se frena sola.
+# Con 87 °C (lo común en una RTX de laptop) da 80 °C, lo validado en la versión A.
+function Get-FrenoTempGPU($Gpu, [bool]$Laptop) {
+    $lim = if ($Gpu) { [int]$Gpu.TempLimite } else { 0 }
+    if ($lim -ge 70 -and $lim -le 110) {
+        $f = if ($Laptop) { 0.92 } else { 0.90 }
+        return [pscustomobject]@{ Grados = [int][math]::Max(65, [math]::Min(88, [math]::Round($lim * $f))); Fuente = 'limite'; Limite = $lim }
+    }
+    return [pscustomobject]@{ Grados = $(if ($Laptop) { 80 } else { 83 }); Fuente = 'tipico'; Limite = 0 }
+}
+
 # Tope de reloj de la gráfica NVIDIA como fracción de su velocidad máxima real.
 # Referencia validada en la versión A: RTX 4050 laptop, boost 2370 MHz -> 2000 MHz (~85 %).
 # La velocidad máxima sale de la tabla de modelos conocidos o, si no está, de lo
@@ -59,7 +102,7 @@ function Get-LimiteGPU($Perfil, [int]$Nivel, $Calibracion) {
     if ($Nivel -lt 3) { return $null }
     if ($Nivel -ge 4) { $f = if ($laptop) { 0.75 } else { 0.85 } }
     else              { $f = if ($laptop) { 0.85 } else { 0.92 } }
-    $frenoC = if ($laptop) { 80 } else { 83 }
+    $frenoC = (Get-FrenoTempGPU $g $laptop).Grados
     $motivo = 'valor de partida para este tipo de equipo'
 
     $ref = [int]$g.MaxReferencia; $fuente = 'modelo'
@@ -96,14 +139,14 @@ function Get-ImpulsoCPU($Perfil, [int]$Nivel, $Calibracion) {
     if ($Nivel -lt 3) { return $null }
     $caliente = $false; $fresco = $false
     if ($Calibracion -and [double]$Calibracion.CPU_p95 -gt 0) {
-        $caliente = ([double]$Calibracion.CPU_p95 -ge 90 -or [int]$Calibracion.CPU_seg90 -ge 60)
-        $fresco   = ([double]$Calibracion.CPU_p95 -lt 80)
+        $caliente = ([double]$Calibracion.CPU_p95 -ge (Get-UmbralCalorCPU $Perfil) -or [int]$Calibracion.CPU_seg90 -ge 60)
+        $fresco   = ([double]$Calibracion.CPU_p95 -lt (Get-UmbralFrescoCPU $Perfil))
     }
     if ($laptop) {
         # En laptops el turbo da mucho calor y casi ningún FPS en juegos que dependen de la gráfica.
         return [pscustomobject]@{ Modo = 0; Motivo = 'en laptops el turbo calienta mucho y apenas sube los FPS' }
     }
-    if ($caliente) { return [pscustomobject]@{ Modo = 3; Motivo = 'la primera prueba mostró el procesador a 90 °C o más' } }
+    if ($caliente) { return [pscustomobject]@{ Modo = 3; Motivo = ('la primera prueba mostró el procesador a {0} °C o más (90 % de su máximo)' -f (Get-UmbralCalorCPU $Perfil)) } }
     return $null
 }
 
@@ -132,7 +175,7 @@ function New-PlanOptimizacion {
     $pocaRam = ([double]$Perfil.RAM.TotalGB -lt 12)
     $cerrarClaude = ($Config.CerrarClaude -ne $false)
     [void]$acciones.Add([pscustomobject]@{ Id = 'CerrarApps'; Admin = $false
-        Texto = $(if ($cerrarClaude) { 'Cerrar navegadores, Claude y programas que trabajan en segundo plano' } else { 'Cerrar navegadores y programas que trabajan en segundo plano' })
+        Texto = $(if ($cerrarClaude) { 'Cerrar navegadores, Claude y programas que trabajan en segundo plano' } else { 'Cerrar navegadores y programas que trabajan en segundo plano (Claude se queda abierto porque así está en Game Mode Settings > Plan y opciones)' })
         Parametros = [pscustomobject]@{ CerrarClaude = $cerrarClaude; Explorador = ($Nivel -ge 2 -or $pocaRam)
                                         CerrarRadeon = ([bool]($Perfil.Hibrida -and $Perfil.GPUJuego -and $Perfil.GPUJuego.Marca -ne 'AMD')) } })
     [void]$acciones.Add([pscustomobject]@{ Id = 'AjustesWindows'; Admin = $false
@@ -174,7 +217,7 @@ function New-PlanOptimizacion {
 
     if ($laptop -and $Nivel -ge 3 -and $Perfil.ControlVentiladores -eq 'Acer' -and $Config.Ventiladores -ne $false) {
         [void]$acciones.Add([pscustomobject]@{ Id = 'VentiladoresAcer'; Admin = $true
-            Texto = 'Ventiladores en personalizado (unos 6000 RPM, sin llegar al máximo) y modo Rendimiento de Acer'; Parametros = $null })
+            Texto = 'Ventiladores en personalizado (un 86 % de lo que da cada uno en este equipo, sin llegar al máximo) y modo Rendimiento de Acer'; Parametros = $null })
     }
 
     $imp = Get-ImpulsoCPU $Perfil $Nivel $Calibracion
