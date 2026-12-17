@@ -273,7 +273,7 @@ function New-PlanOptimizacion {
     }
 
     [void]$acciones.Add([pscustomobject]@{ Id = 'Registrador'; Admin = $false
-        Texto = $(if ($Nivel -ge 2) { 'Registro automático de la partida y ayuda al juego al detectarlo (prioridad alta, gráfica dedicada, cerrar la tienda que no usa)' } else { 'Registro automático de la partida (FPS, temperaturas, uso)' })
+        Texto = $(if ($Nivel -ge 2) { 'Registro automático de la partida y ayuda al juego al detectarlo (prioridad alta, gráfica dedicada; de Epic y Steam cierra el lanzador que el juego no usa y le baja el consumo al suyo)' } else { 'Registro automático de la partida (FPS, temperaturas, uso)' })
         Parametros = [pscustomobject]@{ Vigilar = ($Nivel -ge 2); Hibrida = [bool]$Perfil.Hibrida; CerrarTienda = ($Nivel -ge 2) } })
 
     # ---------- Avisos (cosas que el usuario debe saber antes de jugar) ----------

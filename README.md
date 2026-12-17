@@ -3,7 +3,7 @@
 **Game Mode Boost** deja una PC con Windows lista para jugar con **un clic** y la devuelve a como estaba con **otro clic**.
 Analiza los componentes del equipo donde corre y adapta sus ajustes a ese equipo: no hace falta configurar nada.
 
-> Versión de prueba 0.1.21. Si algo falla, usa **Game Mode Settings > Registro > Enviar registro** y abre un reporte aquí en GitHub.
+> Versión de prueba 0.1.22. Si algo falla, usa **Game Mode Settings > Registro > Enviar registro** y abre un reporte aquí en GitHub.
 
 ## Qué trae
 
@@ -23,7 +23,7 @@ Analiza los componentes del equipo donde corre y adapta sus ajustes a ese equipo
    - En laptops apaga el turbo del procesador (99 %, sin impulso y energía Equilibrada: mucho menos calor por pocos FPS). En laptops Acer compatibles con NitroSense pone los ventiladores a un 86 % de lo que da cada uno en ese equipo (la primera vez mide hasta dónde llegan, sin pasar del 85 % de potencia).
    - En gráficas NVIDIA limita el reloj a un porcentaje de su máximo de fábrica (85 % en laptops, 92 % en escritorio, en el nivel 3) y, si se acerca a la temperatura a la que esa gráfica se frena sola (un 92 % de ella en laptops y un 90 % en escritorio; 80 °C y 83 °C si la gráfica no la informa) durante 30 segundos seguidos, lo baja un poco más el resto de la partida. Lo mismo con el procesador: "caliente" es el 90 % de su temperatura máxima.
    - Con RivaTuner instalado, pone un tope de FPS igual a los Hz de tu pantalla: los cuadros de más no se ven y solo calientan.
-   - Cuando detecta el juego (nivel 2 o más), le da prioridad alta, en laptops con dos gráficas le pide a Windows la dedicada y cierra la tienda que no usa (Steam o Epic).
+   - Cuando detecta el juego (nivel 2 o más), le da prioridad alta, en laptops con dos gráficas le pide a Windows la dedicada y, entre Epic y Steam, cierra el lanzador que el juego no usa y al suyo le baja la prioridad y la memoria (vuelve como estaba con Game Mode Recovery).
 5. **Aprende** (opcional): si marcas *Permitir autoajuste*, después de cada partida de 5 minutos o más sube o baja un poco el límite de la gráfica según su temperatura, sin pasar nunca del 92 % en laptops.
 
 La idea es **equilibrio entre rendimiento y temperatura**: no fuerza los componentes ni deja la gráfica al máximo en sesiones largas.

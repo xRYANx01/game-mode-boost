@@ -976,6 +976,21 @@ $codC = Get-Content (Join-Path $app 'Cierre.ps1') -Raw
 Comprobar 'Boost cierra las IA y revisa lo que se reabre solo' ($codC -match 'Es-ProcesoIA \$_\.ProcessName' -and $codC -match 'se volvió a abrir solo')
 Comprobar 'el plan dice que cierra Copilot y otras IA' (((Accion (New-PlanOptimizacion -Perfil $acerT) 'CerrarApps').Texto) -match 'Copilot y otras IA')
 
+
+# ---------- 0.1.22) Epic y Steam: se cierra el lanzador que el juego no usa ----------
+Comprobar 'tienda del juego: Steam' ((Get-TiendaDelJuego 'D:\SteamLibrary\steamapps\common\PBZ\pbz.exe' @()) -eq 'steam')
+Comprobar 'tienda del juego: Epic en su carpeta de siempre' ((Get-TiendaDelJuego 'C:\Program Files\Epic Games\Fortnite\FortniteClient-Win64-Shipping.exe' @()) -eq 'EpicGamesLauncher')
+Comprobar 'tienda del juego: Epic en una carpeta elegida' ((Get-TiendaDelJuego 'E:\Juegos\Fortnite\FortniteGame\Binaries\Win64\FortniteClient-Win64-Shipping.exe' @('E:\Juegos\Fortnite')) -eq 'EpicGamesLauncher')
+Comprobar 'tienda del juego: carpeta parecida no cuenta' ($null -eq (Get-TiendaDelJuego 'E:\Juegos\FortniteMods\x.exe' @('E:\Juegos\Fortnite')))
+Comprobar 'Epic en carpeta elegida cierra Steam' ((Get-TiendaSobrante 'E:\Juegos\Fortnite\f.exe' @() @('E:\Juegos\Fortnite')) -eq 'steam')
+Comprobar 'dos juegos, uno de cada tienda: no se cierra ninguna' ($null -eq (Get-TiendaSobrante 'E:\Juegos\Fortnite\f.exe' @('C:\Steam\steamapps\common\PBZ\pbz.exe') @('E:\Juegos\Fortnite')))
+$codReg = Get-Content (Join-Path $raiz 'app\Registrador.ps1') -Raw
+Comprobar 'el lanzador del juego se queda con prioridad baja y menos memoria' ($codReg -match "PriorityClass = 'BelowNormal'" -and $codReg -match 'EmptyWorkingSet' -and $codReg -match 'Get-TiendaDelJuego')
+$codAcc = Get-Content (Join-Path $raiz 'app\Acciones.ps1') -Raw
+Comprobar 'Game Mode Recovery devuelve la prioridad del lanzador' ($codAcc -match '\$d\.Prioridades')
+Comprobar 'el registrador recibe las carpetas de Epic' ($codAcc -match 'CarpetasEpic')
+Comprobar 'el plan explica lo de Epic y Steam' ((Accion (New-PlanOptimizacion -Perfil $acerT) 'Registrador').Texto -match 'lanzador que el juego no usa')
+
 Remove-Item $datos -Recurse -Force -ErrorAction SilentlyContinue
 Write-Host ''
 Write-Host ("Resultado: {0} comprobaciones bien, {1} fallas" -f $Script:ok, $Script:mal) -ForegroundColor $(if ($Script:mal) { 'Red' } else { 'Green' })

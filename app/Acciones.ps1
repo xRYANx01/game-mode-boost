@@ -351,6 +351,17 @@ function Get-ExesShippingEn([string]$Base) {
     return @($nombres | Select-Object -Unique | Select-Object -First 8)
 }
 
+# Solo las carpetas de instalación que dicen los manifiestos de Epic (rápido: no busca ejecutables).
+function Get-CarpetasEpic {
+    $carpeta = if ($env:ProgramData) { Join-Path $env:ProgramData 'Epic\EpicGamesLauncher\Data\Manifests' } else { $null }
+    if (-not $carpeta -or -not (Test-Path $carpeta)) { return @() }
+    $l = @()
+    foreach ($f in @(Get-ChildItem $carpeta -Filter *.item -ErrorAction SilentlyContinue)) {
+        try { $m = Get-Content $f.FullName -Raw -Encoding UTF8 | ConvertFrom-Json; if ($m.InstallLocation) { $l += [string]$m.InstallLocation } } catch { }
+    }
+    return @($l | Select-Object -Unique)
+}
+
 function Get-ManifiestosEpic {
     $carpeta = if ($env:ProgramData) { Join-Path $env:ProgramData 'Epic\EpicGamesLauncher\Data\Manifests' } else { $null }
     $salida = New-Object System.Collections.ArrayList
@@ -429,7 +440,18 @@ function Aplicar-Registrador {
     param($Accion, $Diario, $Perfil, [switch]$Prueba)
     $script = Join-Path $Script:RaizApp 'Registrador.ps1'
     if ($Prueba) { Anotar-Cambio $Diario 'Registrador' ([pscustomobject]@{ PID = 0 }); return $true }
-    if ($Accion.Parametros) { Guardar-Json (Get-RutaDatos 'registrador-ajustes.json') $Accion.Parametros }
+    if ($Accion.Parametros) {
+        $par = $Accion.Parametros
+        # Carpetas de los juegos de Epic (también las elegidas por el usuario), para saber al
+        # detectar el juego si es de Epic o de Steam y cerrar el lanzador que no usa.
+        if ($par.CerrarTienda) {
+            $carpetas = @()
+            try { $carpetas = @(Get-CarpetasEpic) } catch { }
+            $par = $par | Select-Object *
+            $par | Add-Member -Force NoteProperty CarpetasEpic @($carpetas)
+        }
+        Guardar-Json (Get-RutaDatos 'registrador-ajustes.json') $par
+    }
     Remove-Item (Get-RutaDatos 'juego-cambios.json') -Force -ErrorAction SilentlyContinue
     $exe = (Get-Process -Id $PID).Path
     $p = Start-Process -FilePath $exe -ArgumentList @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-WindowStyle', 'Hidden', '-File', "`"$script`"") -WindowStyle Hidden -PassThru
@@ -591,7 +613,8 @@ function Detener-Registrador($IdProceso) {
 }
 
 # Deshace lo que el registrador cambió al detectar el juego (archivo juego-cambios.json):
-# la preferencia de gráfica del juego y la tienda que se cerró. La prioridad alta del
+# la preferencia de gráfica del juego, la tienda que se cerró y la prioridad de la tienda
+# del juego. La prioridad alta del
 # juego no se deshace: se va sola al cerrar el juego.
 function Restaurar-CambiosJuego {
     $ruta = Get-RutaDatos 'juego-cambios.json'
@@ -611,6 +634,12 @@ function Restaurar-CambiosJuego {
             $partes += "$($t.Nombre) abierto de nuevo"
         }
     }
+    # Prioridad de la tienda del juego como estaba (solo si sigue abierta)
+    $prios = @(Como-Arreglo $d.Prioridades)
+    foreach ($q in $prios) {
+        try { $p = Get-Process -Id ([int]$q.Id) -ErrorAction Stop; if ($p.ProcessName -eq $q.Nombre) { $p.PriorityClass = [string]$q.Antes } } catch { }
+    }
+    if ($prios.Count -gt 0) { $partes += "prioridad de $((@($prios | ForEach-Object { $_.Nombre } | Select-Object -Unique)) -join ', ') como estaba" }
     Remove-Item $ruta -Force -ErrorAction SilentlyContinue
     return ($partes -join '; ')
 }

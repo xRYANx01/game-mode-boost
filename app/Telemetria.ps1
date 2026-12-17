@@ -242,15 +242,29 @@ function Paso-Guardian($G, $MHz, [int]$LimiteActual) {
 # registrador le da prioridad alta, le pide a Windows la gráfica dedicada en las
 # laptops con dos gráficas y cierra la tienda que no se está usando.
 
-# Tienda que sobra según dónde está instalado el juego. Nunca la del propio juego:
-# un juego de Steam necesita Steam abierto, y uno de Epic, el lanzador de Epic.
-function Get-TiendaSobrante([string]$RutaJuego, [string[]]$OtrasRutas) {
-    $todas = @($RutaJuego) + @($OtrasRutas | Where-Object { $_ })
-    $hayEpic = @($todas | Where-Object { $_ -match '(?i)\\Epic Games\\' }).Count -gt 0
-    $haySteam = @($todas | Where-Object { $_ -match '(?i)\\steamapps\\' }).Count -gt 0
-    if ($RutaJuego -match '(?i)\\steamapps\\' -and -not $hayEpic) { return 'EpicGamesLauncher' }
-    if ($RutaJuego -match '(?i)\\Epic Games\\' -and -not $haySteam) { return 'steam' }
+# Tienda de la que viene el juego, según dónde está instalado. Steam siempre guarda sus
+# juegos en una carpeta "steamapps"; Epic, en "Epic Games" o en la carpeta que el usuario
+# eligió, que se lee de los manifiestos de Epic al activar Boost ($CarpetasEpic).
+function Get-TiendaDelJuego([string]$Ruta, [string[]]$CarpetasEpic) {
+    if (-not $Ruta) { return $null }
+    if ($Ruta -match '(?i)\\steamapps\\') { return 'steam' }
+    if ($Ruta -match '(?i)\\Epic Games\\') { return 'EpicGamesLauncher' }
+    foreach ($c in @($CarpetasEpic | Where-Object { $_ })) {
+        $base = ([string]$c).TrimEnd('\') + '\'
+        if ($Ruta.StartsWith($base, [StringComparison]::OrdinalIgnoreCase)) { return 'EpicGamesLauncher' }
+    }
     return $null
+}
+
+# Tienda que sobra: la otra de las dos (Steam o Epic). Nunca la del propio juego, que se
+# queda abierta con menos consumo, ni la de otro juego que también esté abierto.
+function Get-TiendaSobrante([string]$RutaJuego, [string[]]$OtrasRutas, [string[]]$CarpetasEpic) {
+    $propia = Get-TiendaDelJuego $RutaJuego $CarpetasEpic
+    if (-not $propia) { return $null }
+    $enUso = @(@($OtrasRutas | Where-Object { $_ }) | ForEach-Object { Get-TiendaDelJuego $_ $CarpetasEpic })
+    $otra = if ($propia -eq 'steam') { 'EpicGamesLauncher' } else { 'steam' }
+    if ($enUso -contains $otra) { return $null }
+    return $otra
 }
 
 function Nuevo-Vigilante { return [pscustomobject]@{ Ruta = ''; Racha = 0; Hechos = @() } }

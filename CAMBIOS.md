@@ -1,5 +1,11 @@
 # Cambios
 
+## 0.1.22 (16 dic 2026) - Epic y Steam: se cierra el lanzador que el juego no usa
+- **Lanzador del juego con menos consumo:** cuando Boost detecta el juego (unos 5 segundos con FPS, nivel 2 o más), el lanzador del que viene (Epic o Steam) se queda abierto, porque el juego puede necesitarlo, pero con prioridad baja y su memoria recortada. Game Mode Recovery le devuelve la prioridad que tenía.
+- **El otro lanzador se cierra**, como ya pasaba, y Game Mode Recovery lo vuelve a abrir. Si tienes abiertos un juego de Epic y otro de Steam a la vez, no se cierra ninguno.
+- **Juegos de Epic en otra carpeta:** antes solo se reconocían los instalados en una carpeta "Epic Games". Ahora también los que instalaste en otra carpeta, porque se leen de la lista de juegos de Epic al activar Boost.
+- Antes de que abras el juego, Boost no sabe de qué lanzador será, así que al activarlo los dos siguen abiertos; el cambio llega al detectar el juego.
+
 ## 0.1.21 (16 dic 2026) - Copilot y otras IA se cierran, y más programas de fondo
 - **Copilot y otras IA en segundo plano:** al activar Boost se cierran, además de Claude, Copilot (también la versión de la Tienda y Microsoft 365 Copilot), ChatGPT, Perplexity, Gemini, Grok, DeepSeek, Poe, Character.AI y los programas de IA local (Ollama, LM Studio, Jan, Msty, GPT4All). Se reconocen por nombre y por la carpeta donde están instalados, así que también se cierran si el proceso tiene otro nombre. Nunca se toca Microsoft Edge WebView2 (lo usan otras apps), nada de Windows ni nada de las carpetas de juegos. Al desactivar Boost se vuelven a abrir los que estaban abiertos, como el resto.
 - **Programas que se vuelven a abrir solos:** unos segundos después de cerrar los programas de fondo, Boost revisa si alguno volvió (por ejemplo, porque otro programa lo relanza) y lo cierra otra vez. Si sigue volviendo, el registro lo anota.
