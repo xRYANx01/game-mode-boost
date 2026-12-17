@@ -28,12 +28,19 @@ if ($necesitaAdmin -and -not (Es-Administrador) -and -not $Prueba -and -not $Ele
 
 $gpuCfg = Leer-Json (Get-RutaDatos 'gpu-ajustes.json')
 $inicio = if ($diario) { [datetime]$diario.Inicio } else { $null }
-$v = New-VentanaProgreso 'Game Mode Recovery' ("Deshaciendo lo que hizo Game Mode Boost{0}" -f $(if ($diario) { " (activo desde las $(([datetime]$diario.Inicio).ToString('HH:mm')))" } else { '' })) -SinVentana:$SinVentana
+# 0.1.24: sin Boost activo, la ventana lo dice desde el principio (antes mostraba
+# "Deshaciendo..." y al final que no había nada que deshacer).
+$subtitulo = if ($diario) { "Deshaciendo lo que hizo Game Mode Boost (activo desde las $(([datetime]$diario.Inicio).ToString('HH:mm')))" } else { $Script:TextoNadaQueRecuperar }
+$v = New-VentanaProgreso 'Game Mode Recovery' $subtitulo -SinVentana:$SinVentana
 $Script:V = $v
-Poner-Estado $v 'Deshaciendo los cambios...'
-$resultados = @(Ejecutar-Trabajo $v 'Restaurar-Todo' @{ Prueba = [bool]$Prueba } @{
-    AlTerminarPaso = { param($p) $x = Get-LineaRestauracion $p; Agregar-Linea $Script:V $x.Texto $x.Tipo }
-})
+if ($diario) {
+    Poner-Estado $v 'Deshaciendo los cambios...'
+    $resultados = @(Ejecutar-Trabajo $v 'Restaurar-Todo' @{ Prueba = [bool]$Prueba } @{
+        AlTerminarPaso = { param($p) $x = Get-LineaRestauracion $p; Agregar-Linea $Script:V $x.Texto $x.Tipo }
+    })
+} else {
+    $resultados = @([pscustomobject]@{ Tipo = 'Nada'; Ok = $true; Texto = $Script:TextoNadaQueRecuperar })
+}
 Poner-Estado $v 'Resumiendo la partida...'
 
 # Resumen y aprendizaje de la partida (solo la de esta sesión)

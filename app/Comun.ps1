@@ -8,6 +8,9 @@
 $Script:RaizApp = Split-Path -Parent $PSCommandPath
 if (-not $Script:RaizApp) { $Script:RaizApp = $PSScriptRoot }
 
+# Texto de Game Mode Recovery cuando Boost no está activo (0.1.24, palabras de Ryan).
+$Script:TextoNadaQueRecuperar = 'No hay nada que recuperar'
+
 function Get-CarpetaDatos {
     # Carpeta de datos del usuario. En pruebas se puede cambiar con $env:MODOJUEGOB_DATOS.
     if ($env:MODOJUEGOB_DATOS) { $c = $env:MODOJUEGOB_DATOS }

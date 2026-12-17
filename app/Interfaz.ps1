@@ -358,7 +358,7 @@ function Get-LineasFinalRestauracion($Resultados, $Resumen, $Aprendizaje) {
     $res = @()
     $fallos = @($Resultados | Where-Object { -not $_.Ok })
     $res += [pscustomobject]@{ Texto = ''; Tipo = 'vacio' }
-    if (@($Resultados | Where-Object { $_.Tipo -eq 'Nada' }).Count -gt 0) { $res += [pscustomobject]@{ Texto = 'Game Mode Boost no estaba activo: no había nada que deshacer.'; Tipo = 'ok' } }
+    if (@($Resultados | Where-Object { $_.Tipo -eq 'Nada' }).Count -gt 0) { $res += [pscustomobject]@{ Texto = 'Game Mode Boost no está activo, así que tu PC ya está como siempre.'; Tipo = 'ok' } }
     elseif ($fallos.Count -eq 0) { $res += [pscustomobject]@{ Texto = 'PC RESTAURADA: todo quedó como estaba antes de Game Mode Boost.'; Tipo = 'seccion' } }
     else {
         $res += [pscustomobject]@{ Texto = 'PC RESTAURADA CON PENDIENTES (en rojo arriba).'; Tipo = 'seccion' }

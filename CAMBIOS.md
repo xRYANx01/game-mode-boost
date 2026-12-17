@@ -1,5 +1,8 @@
 # Cambios
 
+## 0.1.24 (17 dic 2026) - Game Mode Recovery sin Boost activo
+- **"No hay nada que recuperar":** si abres Game Mode Recovery cuando Game Mode Boost no está activo, la ventana lo dice desde el principio. Antes mostraba "Deshaciendo lo que hizo Game Mode Boost" y "Deshaciendo los cambios..." y solo al final avisaba que no había nada que deshacer, lo que podía confundir. Siguen el botón Cerrar y el cierre automático.
+
 ## 0.1.23 (17 dic 2026) - Si Boost se cierra de golpe, y Fortnite en ventana
 - **Fortnite (y otros juegos) arrancaba en ventana:** el lanzador que el juego no usa (Steam, en el caso de Fortnite) se cerraba un segundo después de detectar el juego, justo cuando el juego pasaba a pantalla completa. Al cerrarse, Steam le quitaba el primer plano al juego y este quedaba en ventana hasta pulsar Alt+Tab. Ahora ese cierre espera a que el juego lleve 45 segundos con FPS, y durante los 20 segundos siguientes Boost vigila que el juego no pierda el primer plano: si se lo quita la tienda o el escritorio, se lo devuelve (como mucho 2 veces). Si tú cambias a otra app, no se toca. Bajar la prioridad del lanzador del juego, ponerle prioridad alta al juego y la gráfica dedicada siguen pasando a los 5 segundos.
 - **Si Boost se cierra de golpe a mitad de la activación** (Administrador de tareas, apagón o un fallo): cada cambio ya se anotaba antes de hacerse, así que Game Mode Recovery deshace lo que alcanzó a cambiar. Ahora además:

@@ -257,7 +257,8 @@ $tipos = @((Leer-Diario).Cambios | ForEach-Object { $_.Tipo })
 Comprobar 'diario Acer: todos los cambios anotados en orden' ((($tipos | Select-Object -Unique) -join ',') -eq 'AppsCerradas,Registro,Animaciones,IconosEscritorio,Pantalla,Servicios,ModoEnergia,SuspensionUSB,VentiladoresAcer,ImpulsoCPU,PerfilEOS,TopeFPS,Monitor,LimiteGPU,Registrador') ($tipos -join ',')
 Comprobar 'diario Acer: 8 valores de registro con su valor anterior' (@((Leer-Diario).Cambios | Where-Object { $_.Tipo -eq 'Registro' -and $_.Datos.PSObject.Properties.Name -contains 'Existia' }).Count -eq 8)
 [void](& (Join-Path $app 'RestaurarPC.ps1') -Prueba -SinVentana -Simulado (Join-Path $PSScriptRoot 'equipos\01-acer-nitro-v15-rtx4050.json') 6>&1)
-Comprobar 'restaurar sin diario: avisa que no había nada' ((@(& (Join-Path $app 'RestaurarPC.ps1') -Prueba -SinVentana 6>&1) -join ' ') -match 'no estaba activo')
+$salNada = (@(& (Join-Path $app 'RestaurarPC.ps1') -Prueba -SinVentana 6>&1) -join ' ')
+Comprobar 'restaurar sin diario: avisa que no hay nada que recuperar' ($salNada -match 'no está activo' -and $salNada -notmatch 'Deshaciendo')
 $salidaAj = & (Join-Path $app 'AjustesTecnicos.ps1') -SoloTexto -Simulado (Join-Path $PSScriptRoot 'equipos\01-acer-nitro-v15-rtx4050.json')
 Comprobar 'Ajustes técnicos: texto del equipo' ((@($salidaAj) -join ' ') -match 'RTX 4050 Laptop GPU .*<- para jugar')
 
@@ -1046,6 +1047,18 @@ Comprobar 'la tienda sobrante se cierra 45 s después de detectar el juego' ($co
 Comprobar 'al detectar el juego ya no se cierra la tienda (solo prioridad, gráfica y bajar la suya)' (($codReg2 -split 'function Cerrar-TiendaSobrante')[0] -notmatch "'-shutdown'")
 Comprobar 'solo se vigila el foco si el juego estaba delante' ($codReg2 -match 'if \(\$delante\.Pid -eq \[int\]\$Juego\.Pid\) \{ \$Script:FocoJuego = Nuevo-Foco')
 Comprobar 'Adrenalin: también se cierra cncmd y no se reabre a mano' ($Script:ProgramasRadeon -contains 'cncmd' -and $Script:NoReabrir -contains 'cncmd')
+
+# ---------- 0.1.24) Recovery sin Boost activo ----------
+$codRP2 = Get-Content (Join-Path $raiz 'app\RestaurarPC.ps1') -Raw
+Comprobar 'Recovery sin Boost activo: dice "No hay nada que recuperar" desde el principio' ($Script:TextoNadaQueRecuperar -eq 'No hay nada que recuperar' -and $codRP2 -match 'else \{ \$Script:TextoNadaQueRecuperar \}')
+Comprobar 'Recovery sin Boost activo: no muestra "Deshaciendo los cambios"' ($codRP2 -match "if \(\`$diario\) \{\s*Poner-Estado \`$v 'Deshaciendo los cambios\.\.\.'")
+Comprobar 'Recovery sin Boost activo: mantiene Cerrar y el cierre automático' ($codRP2 -match 'Terminar-Ventana \$v')
+$linNada = @(Get-LineasFinalRestauracion @([pscustomobject]@{ Tipo = 'Nada'; Ok = $true; Texto = $Script:TextoNadaQueRecuperar }) $null $null)
+Comprobar 'Recovery sin Boost activo: una sola línea clara, sin "deshacer"' (@($linNada | Where-Object { $_.Texto }).Count -eq 1 -and ($linNada.Texto -join ' ') -notmatch 'deshacer')
+$Script:SoloPrueba = $true
+$rNada = @(Restaurar-Todo -Prueba)
+$Script:SoloPrueba = $false
+Comprobar 'Restaurar-Todo sin diario: "No hay nada que recuperar"' ($rNada.Count -eq 1 -and $rNada[0].Tipo -eq 'Nada' -and $rNada[0].Texto -eq 'No hay nada que recuperar')
 
 Remove-Item $datos -Recurse -Force -ErrorAction SilentlyContinue
 Write-Host ''

@@ -468,7 +468,7 @@ function Restaurar-Todo {
     $diario = Leer-Diario
     $res = New-Object System.Collections.ArrayList
     if (-not $diario) {
-        [void]$res.Add([pscustomobject]@{ Tipo = 'Nada'; Ok = $true; Texto = 'Game Mode Boost no estaba activo: no había nada que deshacer.' })
+        [void]$res.Add([pscustomobject]@{ Tipo = 'Nada'; Ok = $true; Texto = $Script:TextoNadaQueRecuperar })
         return @($res)
     }
     $cambios = @(Como-Arreglo $diario.Cambios)
