@@ -20,6 +20,8 @@ $primera = $true
 $inicio = Get-Date
 $ajustes = Leer-Json (Get-RutaDatos 'registrador-ajustes.json')
 $vigilante = Nuevo-Vigilante
+$vigilanteTienda = Nuevo-Vigilante
+$Script:FocoJuego = $null
 $cambiosJuego = Get-RutaDatos 'juego-cambios.json'
 $gpuPref = 'HKCU:\Software\Microsoft\DirectX\UserGpuPreferences'
 
@@ -62,17 +64,60 @@ function Ayudar-AlJuego($Juego) {
                 Escribir-Log "[juego] $nombre es de $propia`: se queda abierto con prioridad baja y menos memoria"
             }
         }
-        $tienda = Get-TiendaSobrante $Juego.Ruta $otras $carpetasEpic
-        $procs = if ($tienda) { @(Get-Process -Name $tienda -ErrorAction SilentlyContinue) } else { @() }
-        if ($procs.Count -gt 0) {
-            $exe = [string]$procs[0].Path
-            $d.Tiendas = @(Como-Arreglo $d.Tiendas) + @([pscustomobject]@{ Nombre = $tienda; Ruta = $exe })
-            Guardar-Json $cambiosJuego $d
-            if ($tienda -eq 'steam' -and $exe) { Start-Process -FilePath $exe -ArgumentList '-shutdown' -WindowStyle Hidden }
-            else { $procs | Stop-Process -Force -ErrorAction SilentlyContinue }
-            Escribir-Log "[juego] $nombre no usa $tienda`: se cerró y vuelve con Game Mode Recovery"
-        }
     }
+}
+
+# Cierra la tienda que el juego no usa (0.1.23: 45 s después de detectarlo, ya pasado
+# el arranque del juego y su cambio a pantalla completa). Si el juego estaba delante,
+# se vigila 20 s que no pierda el foco por el cierre (Steam lo quitaba: Fortnite en ventana).
+function Cerrar-TiendaSobrante($Juego) {
+    if (-not $ajustes.CerrarTienda) { return }
+    $d = Leer-Json $cambiosJuego
+    if (-not $d) { $d = [pscustomobject]@{ Gpu = @(); Tiendas = @() } }
+    $nombre = [IO.Path]::GetFileName($Juego.Ruta)
+    $carpetasEpic = @(Como-Arreglo $ajustes.CarpetasEpic)
+    $otras = @($Script:AppsConFPS | ForEach-Object { [string]$_.Ruta } | Where-Object { $_ -ne $Juego.Ruta })
+    $tienda = Get-TiendaSobrante $Juego.Ruta $otras $carpetasEpic
+    $procs = if ($tienda) { @(Get-Process -Name $tienda -ErrorAction SilentlyContinue) } else { @() }
+    if ($procs.Count -gt 0) {
+        $delante = Get-PrimerPlano
+        if ($delante.Pid -eq [int]$Juego.Pid) { $Script:FocoJuego = Nuevo-Foco ([int]$Juego.Pid) (Get-Date) }
+        $exe = [string]$procs[0].Path
+        $d.Tiendas = @(Como-Arreglo $d.Tiendas) + @([pscustomobject]@{ Nombre = $tienda; Ruta = $exe })
+        Guardar-Json $cambiosJuego $d
+        if ($tienda -eq 'steam' -and $exe) { Start-Process -FilePath $exe -ArgumentList '-shutdown' -WindowStyle Hidden }
+        else { $procs | Stop-Process -Force -ErrorAction SilentlyContinue }
+        Escribir-Log "[juego] $nombre no usa $tienda`: se cerró y vuelve con Game Mode Recovery"
+    }
+}
+
+# Proceso de la ventana que está delante (Pid 0 y nombre vacío si no se sabe).
+function Get-PrimerPlano {
+    $r = [pscustomobject]@{ Pid = 0; Nombre = '' }
+    if (-not ('ModoJuegoB.Foco' -as [type])) { [void](Cargar-Nativo) }
+    if (-not ('ModoJuegoB.Foco' -as [type])) { try { Add-Type -Namespace ModoJuegoB -Name Foco -MemberDefinition $Script:CodigoFoco -ErrorAction Stop } catch { return $r } }
+    try {
+        $h = [ModoJuegoB.Foco]::GetForegroundWindow()
+        if ($h -eq [IntPtr]::Zero) { return $r }
+        $id = [uint32]0; [void][ModoJuegoB.Foco]::GetWindowThreadProcessId($h, [ref]$id)
+        $r.Pid = [int]$id
+        try { $r.Nombre = (Get-Process -Id $id -ErrorAction Stop).ProcessName } catch { }
+    } catch { }
+    return $r
+}
+
+# Devuelve el primer plano al juego (como Alt+Tab): restaura su ventana si quedó minimizada.
+function Devolver-Foco([int]$PidJuego) {
+    try {
+        $p = Get-Process -Id $PidJuego -ErrorAction Stop
+        $h = $p.MainWindowHandle
+        if ($h -eq [IntPtr]::Zero) { return $false }
+        if ([ModoJuegoB.Foco]::IsIconic($h)) { [void][ModoJuegoB.Foco]::ShowWindow($h, 9) }
+        # Windows solo deja traer una ventana al frente tras una tecla: se pulsa y suelta Alt.
+        [ModoJuegoB.Foco]::keybd_event([byte]0x12, 0, 0, [UIntPtr]::Zero)
+        [ModoJuegoB.Foco]::keybd_event([byte]0x12, 0, 2, [UIntPtr]::Zero)
+        return [bool][ModoJuegoB.Foco]::SetForegroundWindow($h)
+    } catch { return $false }
 }
 
 # Guardar solo las últimas 20 partidas
@@ -87,7 +132,17 @@ while (-not (Test-Path $alto)) {
     $m | Add-Member -Force NoteProperty GPU_tope_MHz $(if ($limAhora -gt 0) { $limAhora } else { '' })
     if ($ajustes -and $ajustes.Vigilar) {
         $j = $Script:UltimoJuego
-        if (Paso-Vigilante $vigilante $(if ($j) { $j.Ruta } else { '' })) { try { Ayudar-AlJuego $j } catch { Escribir-Log "[juego] no se pudo ayudar al juego: $($_.Exception.Message)" 'aviso' } }
+        $rutaJ = if ($j) { $j.Ruta } else { '' }
+        if (Paso-Vigilante $vigilante $rutaJ) { try { Ayudar-AlJuego $j } catch { Escribir-Log "[juego] no se pudo ayudar al juego: $($_.Exception.Message)" 'aviso' } }
+        if (Paso-Vigilante $vigilanteTienda $rutaJ 45) { try { Cerrar-TiendaSobrante $j } catch { Escribir-Log "[juego] no se pudo cerrar la tienda: $($_.Exception.Message)" 'aviso' } }
+    }
+    if ($Script:FocoJuego) {
+        $delante = Get-PrimerPlano
+        if (Paso-Foco $Script:FocoJuego $delante.Pid $delante.Nombre (Get-Date)) {
+            $ok = Devolver-Foco $Script:FocoJuego.Pid
+            Escribir-Log ("[juego] el juego perdió el primer plano al cerrar la tienda (lo tenía {0}); se le devolvió: {1}" -f $(if ($delante.Nombre) { $delante.Nombre } else { 'nadie' }), $(if ($ok) { 'ok' } else { 'no se pudo, pulsa Alt+Tab' })) $(if ($ok) { 'info' } else { 'aviso' })
+        }
+        if ((Get-Date) -gt $Script:FocoJuego.Hasta) { $Script:FocoJuego = $null }
     }
     if ($primera) { $m | Export-Csv -Path $csv -NoTypeInformation -Encoding UTF8; $primera = $false }
     else { $m | Export-Csv -Path $csv -NoTypeInformation -Encoding UTF8 -Append }

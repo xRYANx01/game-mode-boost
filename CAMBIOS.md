@@ -1,5 +1,15 @@
 # Cambios
 
+## 0.1.23 (17 dic 2026) - Si Boost se cierra de golpe, y Fortnite en ventana
+- **Fortnite (y otros juegos) arrancaba en ventana:** el lanzador que el juego no usa (Steam, en el caso de Fortnite) se cerraba un segundo después de detectar el juego, justo cuando el juego pasaba a pantalla completa. Al cerrarse, Steam le quitaba el primer plano al juego y este quedaba en ventana hasta pulsar Alt+Tab. Ahora ese cierre espera a que el juego lleve 45 segundos con FPS, y durante los 20 segundos siguientes Boost vigila que el juego no pierda el primer plano: si se lo quita la tienda o el escritorio, se lo devuelve (como mucho 2 veces). Si tú cambias a otra app, no se toca. Bajar la prioridad del lanzador del juego, ponerle prioridad alta al juego y la gráfica dedicada siguen pasando a los 5 segundos.
+- **Si Boost se cierra de golpe a mitad de la activación** (Administrador de tareas, apagón o un fallo): cada cambio ya se anotaba antes de hacerse, así que Game Mode Recovery deshace lo que alcanzó a cambiar. Ahora además:
+  - Los archivos de la app (el diario de cambios incluido) se guardan de forma que un corte nunca los deja a medias, y queda una copia del anterior por si el principal no se puede leer.
+  - Los programas cerrados se anotan desde el principio y tras cada cierre, no al final: si el corte llega mientras se cierran, Recovery reabre los que ya se cerraron.
+  - El archivo de ajustes del juego se reemplaza entero de una vez, nunca a medias.
+  - Al volver a pulsar Game Mode Boost, avisa si la activación anterior no terminó y pide abrir Game Mode Recovery.
+  - Si abres Game Mode Recovery mientras Boost se está activando, espera a que termine en lugar de deshacer a medias.
+- **AMD Adrenalin:** también se cierra cncmd, otra parte de Adrenalin que quedaba abierta (vuelve sola con Adrenalin).
+
 ## 0.1.22 (16 dic 2026) - Epic y Steam: se cierra el lanzador que el juego no usa
 - **Lanzador del juego con menos consumo:** cuando Boost detecta el juego (unos 5 segundos con FPS, nivel 2 o más), el lanzador del que viene (Epic o Steam) se queda abierto, porque el juego puede necesitarlo, pero con prioridad baja y su memoria recortada. Game Mode Recovery le devuelve la prioridad que tenía.
 - **El otro lanzador se cierra**, como ya pasaba, y Game Mode Recovery lo vuelve a abrir. Si tienes abiertos un juego de Epic y otro de Steam a la vez, no se cierra ninguno.

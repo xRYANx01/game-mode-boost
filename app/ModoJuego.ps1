@@ -24,7 +24,14 @@ if ($DesdeTarea) { $arr = Leer-Arranque 'Activar'; if ($arr -and [int]$arr.Nivel
 $activo = Leer-Diario
 if ($activo -and @($activo.Cambios).Count -gt 0 -and -not $Prueba) {
     $hora = ([datetime]$activo.Inicio).ToString('HH:mm')
-    Mostrar-Ventana 'Game Mode Boost' @("Game Mode Boost ya está activo desde las $hora (nivel $($activo.Nivel)).", '', 'Si quieres cambiar de nivel o algo falló, abre primero "Game Mode Recovery" y luego vuelve a activar Game Mode Boost.') 12 -SinVentana:$SinVentana
+    $estadoAct = Get-EstadoActivacion $activo
+    $lineasAct = switch ($estadoAct) {
+        'EnCurso' { @("Game Mode Boost se está activando ahora mismo (empezó a las $hora).", '', 'Espera a que termine la ventana que ya está abierta.') }
+        'Cortada' { @("La activación de las $hora no terminó: Game Mode Boost se cerró a mitad (por ejemplo, se apagó la PC o se cerró desde el Administrador de tareas).", '', 'Abre "Game Mode Recovery" para deshacer lo que alcanzó a cambiar y luego vuelve a activar Game Mode Boost.') }
+        default   { @("Game Mode Boost ya está activo desde las $hora (nivel $($activo.Nivel)).", '', 'Si quieres cambiar de nivel o algo falló, abre primero "Game Mode Recovery" y luego vuelve a activar Game Mode Boost.') }
+    }
+    if ($estadoAct -eq 'Cortada') { Escribir-Log "La activación de las $hora no terminó (Boost se cerró a mitad); hay que usar Game Mode Recovery" 'aviso' }
+    Mostrar-Ventana 'Game Mode Boost' $lineasAct 12 -SinVentana:$SinVentana
     exit
 }
 

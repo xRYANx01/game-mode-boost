@@ -137,6 +137,7 @@ function Aplicar-Plan {
         [void]$hechos.Add($h)
         if ($AlTerminarAccion) { try { $null = & $AlTerminarAccion $h } catch { } }
     }
+    if ($diario.PSObject.Properties.Name -contains 'Completo') { $diario.Completo = $true; Guardar-Diario $diario }
     return @($hechos)
 }
 

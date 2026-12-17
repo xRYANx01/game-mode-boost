@@ -35,7 +35,7 @@ $Script:IAsACerrar = @(
 # Apps de IA reconocidas por su carpeta (apps de la Tienda con otro nombre de proceso)
 $Script:PatronRutaIA = '(?i)\\WindowsApps\\(Microsoft\.Copilot|Microsoft\.MicrosoftOfficeHub|OpenAI\.ChatGPT|[^\\]*Perplexity|[^\\]*Gemini)[^\\]*\\|\\Programs\\(Ollama|LM Studio|Jan|Msty|Perplexity|ChatGPT)\\|\\Ollama\\'
 # Software de la gráfica AMD: solo si la AMD es la integrada y se juega con otra
-$Script:ProgramasRadeon = @('RadeonSoftware','AMDRSServ','AMDRSSrcExt','AUEPMaster')
+$Script:ProgramasRadeon = @('RadeonSoftware','AMDRSServ','AMDRSSrcExt','cncmd','AUEPMaster')
 # Se piden cerrar como al pulsar la X; nunca se fuerzan (no se pierde trabajo)
 $Script:NavegadoresACerrar = @(
     'brave','chrome','firefox','opera','opera_gx','vivaldi','msedge',
@@ -51,7 +51,7 @@ $Script:NoReabrir = @(
     'SearchHost','CalculatorApp','SystemSettings','Photos','PhotosApp','Taskmgr','GameBar','mspaint','SnippingTool',
     'WINWORD','EXCEL','POWERPNT','olk','OUTLOOK','Acrobat','AcroRd32',
     'WidgetBoard','MicrosoftStartFeedProvider','CrossDeviceResume','AppActions','XboxPcAppFT',
-    'AMDRSServ','AMDRSSrcExt','ReflectMonitor','QuickPanelOSD'
+    'AMDRSServ','AMDRSSrcExt','cncmd','ReflectMonitor','QuickPanelOSD'
 )
 # Se reabren con su tarea de inicio de Windows (vuelven minimizados, como al encender)
 $Script:TareasDeInicio = @{ 'NitroSense' = 'NitroSenseLauncher'; 'QuickPanel' = 'QuickPanelLauncher'; 'RadeonSoftware' = 'StartCN' }
@@ -193,7 +193,12 @@ function Aplicar-CerrarApps {
     $reabrir = New-Object System.Collections.ArrayList
     $detalles = New-Object System.Collections.ArrayList
     $avisos = New-Object System.Collections.ArrayList
-    $agregar = { param($i) if ($i -and @($reabrir | Where-Object { $_.Nombre -eq $i.Nombre }).Count -eq 0) { [void]$reabrir.Add($i) } }
+    # 0.1.23: se anota en el diario desde el principio y se guarda tras cada programa cerrado,
+    # para que Game Mode Recovery los vuelva a abrir aunque Boost se corte a mitad de este paso.
+    $registroApps = [pscustomobject]@{ Reabrir = @(); Carpetas = @(); Prioridades = @() }
+    Anotar-Cambio $Diario 'AppsCerradas' $registroApps
+    $guardarParcial = { $registroApps.Reabrir = @($reabrir); try { Guardar-Diario $Diario } catch { } }
+    $agregar = { param($i) if ($i -and @($reabrir | Where-Object { $_.Nombre -eq $i.Nombre }).Count -eq 0) { [void]$reabrir.Add($i); & $guardarParcial } }
     $deEsteUsuario = { param($n) @(Get-Process -Name $n -ErrorAction SilentlyContinue | Where-Object { $_.SessionId -eq $sesion -and $propios -notcontains $_.Id }) }
     # Un proceso cerrado a la fuerza tarda unos instantes en desaparecer: esperar hasta $ms antes de decidir.
     $esperarSalida = { param($n, $ms) $lim = (Get-Date).AddMilliseconds($ms); while ((Get-Date) -lt $lim -and (& $deEsteUsuario $n).Count -gt 0) { Esperar 250 }; return ((& $deEsteUsuario $n).Count -eq 0) }
@@ -270,6 +275,7 @@ function Aplicar-CerrarApps {
                 if ($ruta -and $carpetas -notcontains $ruta -and $ruta -notmatch '^::') { $carpetas += $ruta }
                 try { $v.Quit() } catch { }
             }
+            $registroApps.Carpetas = @($carpetas | Select-Object -First 15); & $guardarParcial
             if ($ventanas.Count -gt 0) { [void]$detalles.Add("Cerradas $($ventanas.Count) ventana(s) del Explorador de archivos") }
         } catch { }
     }
@@ -328,7 +334,8 @@ function Aplicar-CerrarApps {
         if ($bajos.Count -gt 0) { [void]$detalles.Add("Prioridad baja (siguen abiertos): $($bajos -join ', ')") }
     }
 
-    Anotar-Cambio $Diario 'AppsCerradas' ([pscustomobject]@{ Reabrir = @($reabrir); Carpetas = @($carpetas | Select-Object -First 15); Prioridades = @($prioridades) })
+    $registroApps.Reabrir = @($reabrir); $registroApps.Carpetas = @($carpetas | Select-Object -First 15); $registroApps.Prioridades = @($prioridades)
+    Guardar-Diario $Diario
     $txt = if ($detalles.Count -eq 0 -and $avisos.Count -eq 0) { 'No había programas que cerrar' } else { $Accion.Texto }
     return [pscustomobject]@{ Ok = $true; Texto = $txt; Detalles = @($detalles); Avisos = @($avisos) }
 }

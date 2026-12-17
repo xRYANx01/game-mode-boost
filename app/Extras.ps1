@@ -584,8 +584,13 @@ function Leer-TextoIni([string]$Ruta) {
     else { $cod = New-Object Text.UTF8Encoding($false); $txt = $cod.GetString($b) }
     return [pscustomobject]@{ Lineas = @($txt -split "`r?`n"); Codificacion = $cod }
 }
+# 0.1.23: se escribe en un archivo aparte y se reemplaza de una sola vez, para que un corte
+# (PC apagada, Boost cerrado de golpe) nunca deje el archivo del juego a medias.
 function Guardar-TextoIni([string]$Ruta, [string[]]$Lineas, $Codificacion) {
-    [IO.File]::WriteAllText($Ruta, ($Lineas -join "`r`n"), $Codificacion)
+    $tmp = "$Ruta.mjb-tmp"
+    [IO.File]::WriteAllText($tmp, ($Lineas -join "`r`n"), $Codificacion)
+    try { [IO.File]::Replace($tmp, $Ruta, $null); return } catch { }
+    [IO.File]::Copy($tmp, $Ruta, $true); [IO.File]::Delete($tmp)
 }
 
 # Valores actuales de las claves de pantalla (sin sección: Unreal las pone en la de su juego).

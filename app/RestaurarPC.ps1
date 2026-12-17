@@ -15,6 +15,11 @@ if ($GuardarPermiso -and (Es-Administrador) -and -not $Prueba) { [void](Instalar
 if ($DesdeTarea) { [void](Leer-Arranque 'Restaurar') }
 Escribir-Log "---- Game Mode Recovery $(if ($Prueba) { '(prueba)' }) $(if ($DesdeTarea) { '(con el permiso guardado)' }) ----"
 $diario = Leer-Diario
+# 0.1.23: si Boost todavía está aplicando pasos, deshacer a la vez los mezclaría: se espera.
+if ($diario -and -not $Prueba -and (Get-EstadoActivacion $diario) -eq 'EnCurso') {
+    Mostrar-Ventana 'Game Mode Recovery' @('Game Mode Boost se está activando ahora mismo.', '', 'Espera a que termine su ventana y luego abre Game Mode Recovery otra vez.') 12 -SinVentana:$SinVentana
+    exit
+}
 $necesitaAdmin = $false
 if ($diario) { $necesitaAdmin = @($diario.Cambios | Where-Object { @('LimiteGPU', 'TopeFPS', 'Monitor', 'VentiladoresAcer', 'Servicios', 'PerfilEOS') -contains $_.Tipo }).Count -gt 0 }
 if ($necesitaAdmin -and -not (Es-Administrador) -and -not $Prueba -and -not $Elevado) {

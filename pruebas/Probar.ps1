@@ -730,8 +730,8 @@ try {
     $pwshN = if ($PSVersionTable.PSEdition -eq 'Core') { $c = Get-Command pwsh -ErrorAction SilentlyContinue; if ($c) { $c.Source } else { Join-Path $PSHOME 'pwsh' } } else { Join-Path $PSHOME 'powershell.exe' }
     $r1 = @(& $pwshN -NoProfile -File $scrN 2>$null | Where-Object { "$_" -like 'RESULTADO*' }) -join ''
     $r2 = @(& $pwshN -NoProfile -File $scrN 2>$null | Where-Object { "$_" -like 'RESULTADO*' }) -join ''
-    Comprobar 'el código de Windows se compila junto la primera vez' ($r1 -eq 'RESULTADO compilado 8/8') $r1
-    Comprobar 'las veces siguientes se reusa lo compilado' ($r2 -eq 'RESULTADO guardado 8/8') $r2
+    Comprobar 'el código de Windows se compila junto la primera vez' ($r1 -eq 'RESULTADO compilado 9/9') $r1
+    Comprobar 'las veces siguientes se reusa lo compilado' ($r2 -eq 'RESULTADO guardado 9/9') $r2
     Comprobar 'queda un solo archivo compilado' (@(Get-ChildItem $cacheN -Filter 'nativo-*.dll').Count -eq 1)
 } finally {
     $env:MODOJUEGOB_CACHE_NATIVO = $envAntes
@@ -990,6 +990,62 @@ $codAcc = Get-Content (Join-Path $raiz 'app\Acciones.ps1') -Raw
 Comprobar 'Game Mode Recovery devuelve la prioridad del lanzador' ($codAcc -match '\$d\.Prioridades')
 Comprobar 'el registrador recibe las carpetas de Epic' ($codAcc -match 'CarpetasEpic')
 Comprobar 'el plan explica lo de Epic y Steam' ((Accion (New-PlanOptimizacion -Perfil $acerT) 'Registrador').Texto -match 'lanzador que el juego no usa')
+
+
+# ---------- 0.1.23) Si Boost se cierra de golpe ----------
+$jx = Join-Path $datos 'corte-prueba.json'
+Guardar-Json $jx ([pscustomobject]@{ N = 1 })
+Comprobar 'guardar json la primera vez: sin copia .bak ni .tmp' ((Test-Path $jx) -and -not (Test-Path "$jx.tmp"))
+Guardar-Json $jx ([pscustomobject]@{ N = 2 })
+Comprobar 'guardar json otra vez: deja la versión anterior en .bak' ((Leer-Json $jx).N -eq 2 -and (Leer-JsonDe "$jx.bak").N -eq 1 -and -not (Test-Path "$jx.tmp"))
+[IO.File]::WriteAllText($jx, '{"N": 3, "Cambios": [')
+Comprobar 'json a medias: se lee la copia anterior' ((Leer-Json $jx).N -eq 1)
+Remove-Item $jx -Force
+Comprobar 'json borrado: no revive desde la copia' ($null -eq (Leer-Json $jx))
+Remove-Item "$jx.bak" -Force -ErrorAction SilentlyContinue
+Comprobar 'activación sin marca (diario viejo): completa' ((Get-EstadoActivacion ([pscustomobject]@{ Inicio = (Get-Date).ToString('s') })) -eq 'Completa')
+Comprobar 'activación terminada: completa' ((Get-EstadoActivacion ([pscustomobject]@{ Completo = $true; Proceso = $PID; Inicio = (Get-Date).ToString('s') })) -eq 'Completa')
+Comprobar 'activación sin terminar y su proceso ya no existe: cortada' ((Get-EstadoActivacion ([pscustomobject]@{ Completo = $false; Proceso = 999999; Inicio = (Get-Date).ToString('s') })) -eq 'Cortada')
+# (aquí PowerShell corre como 'dotnet' en Linux: se espera EnCurso solo si el proceso se llama powershell o pwsh)
+$esperado = if ((Get-Process -Id $PID).ProcessName -match '^(powershell|pwsh)$') { 'EnCurso' } else { 'Cortada' }
+Comprobar 'activación sin terminar y su proceso sigue: en curso' ((Get-EstadoActivacion ([pscustomobject]@{ Completo = $false; Proceso = $PID; Inicio = (Get-Date).AddSeconds(30).ToString('s') })) -eq $esperado)
+Comprobar 'proceso con el mismo número pero empezado después: cortada' ((Get-EstadoActivacion ([pscustomobject]@{ Completo = $false; Proceso = $PID; Inicio = (Get-Date).AddHours(-3).ToString('s') })) -eq 'Cortada')
+$ix = Join-Path $datos 'corte-prueba.ini'
+[IO.File]::WriteAllText($ix, "a=1`r`nFullscreenMode=1")
+Guardar-TextoIni $ix @('a=1', 'FullscreenMode=0') (New-Object Text.UTF8Encoding($false))
+Comprobar 'ini del juego: se reemplaza entero y sin archivo temporal' (([IO.File]::ReadAllText($ix)) -eq "a=1`r`nFullscreenMode=0" -and -not (Test-Path "$ix.mjb-tmp"))
+Remove-Item $ix -Force
+$codCie = Get-Content (Join-Path $raiz 'app\Cierre.ps1') -Raw
+Comprobar 'programas cerrados: se anotan desde el principio y tras cada cierre' ($codCie -match "Anotar-Cambio \`$Diario 'AppsCerradas' \`$registroApps" -and $codCie -match 'guardarParcial')
+$codMJ = Get-Content (Join-Path $raiz 'app\ModoJuego.ps1') -Raw
+$codRP = Get-Content (Join-Path $raiz 'app\RestaurarPC.ps1') -Raw
+Comprobar 'Boost avisa si la activación anterior se cortó' ($codMJ -match "'Cortada'" -and $codMJ -match 'no terminó')
+Comprobar 'Recovery espera si Boost se está activando' ($codRP -match "'EnCurso'")
+$Script:SoloPrueba = $true
+$dP = Iniciar-Diario 1 ([pscustomobject]@{ ResumenEquipo = 'prueba' })
+Comprobar 'diario nuevo empieza sin terminar y con su proceso' (($dP.Completo -eq $false) -and ($dP.Proceso -eq $PID))
+Cerrar-Diario
+$Script:SoloPrueba = $false
+
+# ---------- 0.1.23) Fortnite en ventana: el foco del juego ----------
+$ahora = Get-Date
+$fo = Nuevo-Foco 4321 $ahora
+Comprobar 'foco: el juego sigue delante, no se toca' (-not (Paso-Foco $fo 4321 'FortniteClient-Win64-Shipping' $ahora.AddSeconds(2)))
+Comprobar 'foco: Steam se lo quitó, se le devuelve' (Paso-Foco $fo 900 'steamwebhelper' $ahora.AddSeconds(3))
+Comprobar 'foco: nadie delante (ventana cerrada), se le devuelve' (Paso-Foco $fo 0 '' $ahora.AddSeconds(4))
+Comprobar 'foco: como mucho 2 veces' (-not (Paso-Foco $fo 900 'steam' $ahora.AddSeconds(5)))
+$fo = Nuevo-Foco 4321 $ahora
+Comprobar 'foco: el jugador cambió a otra app, no se toca' (-not (Paso-Foco $fo 77 'Discord' $ahora.AddSeconds(3)))
+Comprobar 'foco: y después tampoco, aunque salga el escritorio' (-not (Paso-Foco $fo 0 'explorer' $ahora.AddSeconds(6)))
+$fo = Nuevo-Foco 4321 $ahora
+Comprobar 'foco: pasados 20 s ya no se vigila' (-not (Paso-Foco $fo 900 'steam' $ahora.AddSeconds(25)))
+Comprobar 'foco: sin vigilancia no hace nada' (-not (Paso-Foco $null 900 'steam' $ahora))
+Comprobar 'código nativo: incluye el foco de ventanas' ((Get-CodigoNativo) -match 'class Foco' -and (Get-CodigoNativo) -match 'SetForegroundWindow')
+$codReg2 = Get-Content (Join-Path $raiz 'app\Registrador.ps1') -Raw
+Comprobar 'la tienda sobrante se cierra 45 s después de detectar el juego' ($codReg2 -match 'Paso-Vigilante \$vigilanteTienda \$rutaJ 45' -and $codReg2 -match 'function Cerrar-TiendaSobrante')
+Comprobar 'al detectar el juego ya no se cierra la tienda (solo prioridad, gráfica y bajar la suya)' (($codReg2 -split 'function Cerrar-TiendaSobrante')[0] -notmatch "'-shutdown'")
+Comprobar 'solo se vigila el foco si el juego estaba delante' ($codReg2 -match 'if \(\$delante\.Pid -eq \[int\]\$Juego\.Pid\) \{ \$Script:FocoJuego = Nuevo-Foco')
+Comprobar 'Adrenalin: también se cierra cncmd y no se reabre a mano' ($Script:ProgramasRadeon -contains 'cncmd' -and $Script:NoReabrir -contains 'cncmd')
 
 Remove-Item $datos -Recurse -Force -ErrorAction SilentlyContinue
 Write-Host ''

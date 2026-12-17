@@ -267,6 +267,25 @@ function Get-TiendaSobrante([string]$RutaJuego, [string[]]$OtrasRutas, [string[]
     return $otra
 }
 
+# Foco del juego (0.1.23). Al cerrar la tienda que el juego no usa, Steam puede
+# quitarle el primer plano al juego: un juego en pantalla completa exclusiva
+# pasa entonces a ventana (se arreglaba con Alt+Tab). Se vigila 20 s y, solo si
+# el juego estaba delante y el foco se lo quitó la tienda o el escritorio, se
+# le devuelve (como mucho 2 veces). Si el jugador cambia a otra app, no se toca.
+$Script:QuitanFoco = @('steam','steamwebhelper','steamerrorreporter','steamservice','EpicGamesLauncher','EpicWebHelper','explorer','')
+function Nuevo-Foco([int]$PidJuego, [datetime]$Ahora, [int]$Segundos = 20) {
+    return [pscustomobject]@{ Pid = $PidJuego; Hasta = $Ahora.AddSeconds($Segundos); Intentos = 0 }
+}
+# Devuelve $true cuando hay que devolverle el foco al juego.
+function Paso-Foco($F, [int]$PidDelante, [string]$NombreDelante, [datetime]$Ahora) {
+    if (-not $F -or $F.Pid -le 0) { return $false }
+    if ($Ahora -gt $F.Hasta -or $F.Intentos -ge 2) { return $false }
+    if ($PidDelante -eq $F.Pid) { return $false }
+    if ($Script:QuitanFoco -notcontains [string]$NombreDelante) { $F.Intentos = 2; return $false }   # el jugador eligió otra app
+    $F.Intentos++
+    return $true
+}
+
 function Nuevo-Vigilante { return [pscustomobject]@{ Ruta = ''; Racha = 0; Hechos = @() } }
 
 # Devuelve $true el segundo en que un juego nuevo lleva $Segundos con FPS seguidos.

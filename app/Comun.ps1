@@ -46,8 +46,7 @@ function Es-Administrador {
 }
 
 # ---------- Archivos JSON (UTF-8 sin BOM, legibles por 5.1 y 7) ----------
-function Leer-Json([string]$Ruta) {
-    if (-not $Ruta -or -not (Test-Path $Ruta)) { return $null }
+function Leer-JsonDe([string]$Ruta) {
     try {
         $t = [IO.File]::ReadAllText($Ruta, [Text.Encoding]::UTF8)
         if (-not $t.Trim()) { return $null }
@@ -55,12 +54,26 @@ function Leer-Json([string]$Ruta) {
     } catch { return $null }
 }
 
+# 0.1.23: si el archivo existe pero quedó a medias (la PC se apagó o Boost se cerró de golpe
+# mientras se guardaba), se lee la copia anterior (.bak) que deja Guardar-Json.
+function Leer-Json([string]$Ruta) {
+    if (-not $Ruta -or -not (Test-Path $Ruta)) { return $null }
+    $r = Leer-JsonDe $Ruta
+    if ($null -ne $r) { return $r }
+    $bak = "$Ruta.bak"
+    if (Test-Path $bak) { $r = Leer-JsonDe $bak; if ($null -ne $r) { try { Escribir-Log "$([IO.Path]::GetFileName($Ruta)) estaba dañado; se usó su copia anterior" 'aviso' } catch { } }; return $r }
+    return $null
+}
+
 function Guardar-Json([string]$Ruta, $Objeto, [int]$Profundidad = 8) {
     $t = $Objeto | ConvertTo-Json -Depth $Profundidad
     $tmp = "$Ruta.tmp"
     [IO.File]::WriteAllText($tmp, $t, (New-Object Text.UTF8Encoding($false)))
-    [IO.File]::Copy($tmp, $Ruta, $true)
-    [IO.File]::Delete($tmp)
+    # 0.1.23: reemplazo de una sola vez (nunca queda un archivo a medias); el anterior queda en .bak.
+    if (Test-Path $Ruta) {
+        try { [IO.File]::Replace($tmp, $Ruta, "$Ruta.bak"); return } catch { }
+        [IO.File]::Copy($tmp, $Ruta, $true); [IO.File]::Delete($tmp)
+    } else { [IO.File]::Move($tmp, $Ruta) }
 }
 
 # En PowerShell 5.1 un arreglo de un solo elemento dentro de un JSON puede leerse
@@ -114,6 +127,8 @@ function Iniciar-Diario($Nivel, $Plan) {
         Inicio   = (Get-Date).ToString('s')
         Nivel    = $Nivel
         Equipo   = $Plan.ResumenEquipo
+        Completo = $false      # 0.1.23: pasa a $true cuando termina de aplicar todos los pasos
+        Proceso  = $PID
         Cambios  = @()
     }
     Guardar-Json (Get-RutaDiario) $d
@@ -125,6 +140,21 @@ function Anotar-Cambio($Diario, [string]$Tipo, $Datos) {
     $lista = @(Como-Arreglo $Diario.Cambios) + @($c)
     $Diario.Cambios = $lista
     Guardar-Json (Get-RutaDiario) $Diario
+}
+
+# ¿La activación anotada en el diario se cortó a mitad? (0.1.23; diarios anteriores no lo dicen)
+function Get-EstadoActivacion($Diario) {
+    if (-not $Diario -or $Diario.PSObject.Properties.Name -notcontains 'Completo') { return 'Completa' }
+    if ($Diario.Completo) { return 'Completa' }
+    $p = $null; if ($Diario.Proceso) { $p = Get-Process -Id ([int]$Diario.Proceso) -ErrorAction SilentlyContinue }
+    if ($p -and $p.ProcessName -match '^(powershell|pwsh)$') {
+        # Que sea el mismo proceso y no otro que reusó el número después de un reinicio
+        $inicio = $null; try { $inicio = [datetime]$Diario.Inicio } catch { }
+        $arranque = $null; try { $arranque = $p.StartTime } catch { }
+        if ($arranque -and $inicio) { if ($arranque -le $inicio.AddSeconds(5)) { return 'EnCurso' } }
+        elseif ($inicio -and ((Get-Date) - $inicio).TotalMinutes -lt 10) { return 'EnCurso' }
+    }
+    return 'Cortada'
 }
 
 # Vuelve a guardar el diario después de completar los datos de un cambio ya anotado.
@@ -146,6 +176,7 @@ function Cerrar-Diario {
         $copia = Get-RutaDatos ('registros\diario-{0}.json' -f (Get-Date -Format 'yyyyMMdd-HHmmss'))
         Move-Item $r $copia -Force
     }
+    Remove-Item "$r.bak" -Force -ErrorAction SilentlyContinue
 }
 
 # ---------- Configuración del usuario ----------

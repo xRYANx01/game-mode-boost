@@ -12,7 +12,7 @@
 # ==========================================================================
 
 # Tipos que define el código compilado junto (si ya hay uno, no se compila otra vez).
-$Script:TiposNativos = @('PantallasMJB', 'ModoJuegoB.Iconos', 'ModoJuegoB.Memoria', 'ModoJuegoB.Visual', 'ModoJuegoB.Energia', 'ModoJuegoB.Recorte', 'ModoJuegoB.Dpi', 'ModoJuegoB.Tecla')
+$Script:TiposNativos = @('PantallasMJB', 'ModoJuegoB.Iconos', 'ModoJuegoB.Memoria', 'ModoJuegoB.Visual', 'ModoJuegoB.Energia', 'ModoJuegoB.Recorte', 'ModoJuegoB.Dpi', 'ModoJuegoB.Tecla', 'ModoJuegoB.Foco')
 
 # Código de las partes que antes estaban dentro de sus funciones.
 $Script:CodigoEnergia = @'
@@ -27,6 +27,15 @@ $Script:CodigoDpi = '[DllImport("user32.dll")] public static extern bool SetProc
 $Script:CodigoTecla = @'
 [DllImport("user32.dll")] public static extern void keybd_event(byte vk, byte scan, uint flags, UIntPtr extra);
 [DllImport("user32.dll")] public static extern uint MapVirtualKey(uint code, uint mapType);
+'@
+# Ventana en primer plano (0.1.23): devolver el foco al juego si al cerrar la tienda se lo quitan.
+$Script:CodigoFoco = @'
+[DllImport("user32.dll")] public static extern IntPtr GetForegroundWindow();
+[DllImport("user32.dll")] public static extern uint GetWindowThreadProcessId(IntPtr hWnd, out uint pid);
+[DllImport("user32.dll")] public static extern bool SetForegroundWindow(IntPtr hWnd);
+[DllImport("user32.dll")] public static extern bool ShowWindow(IntPtr hWnd, int cmd);
+[DllImport("user32.dll")] public static extern bool IsIconic(IntPtr hWnd);
+[DllImport("user32.dll")] public static extern void keybd_event(byte vk, byte scan, uint flags, UIntPtr extra);
 '@
 
 # Separa las líneas "using ...;" del resto de un código C#.
@@ -61,7 +70,7 @@ function Get-CodigoNativo {
         [void]$cuerpos.AppendLine($s.Cuerpo)
     }
     $clases = New-Object System.Text.StringBuilder
-    foreach ($par in @(@('Visual', 'CodigoVisual'), @('Energia', 'CodigoEnergia'), @('Recorte', 'CodigoRecorte'), @('Dpi', 'CodigoDpi'), @('Tecla', 'CodigoTecla'))) {
+    foreach ($par in @(@('Visual', 'CodigoVisual'), @('Energia', 'CodigoEnergia'), @('Recorte', 'CodigoRecorte'), @('Dpi', 'CodigoDpi'), @('Tecla', 'CodigoTecla'), @('Foco', 'CodigoFoco'))) {
         $c = Get-Variable -Name $par[1] -Scope Script -ValueOnly -ErrorAction SilentlyContinue
         if ($c) { [void]$clases.AppendLine("public class $($par[0]) {").AppendLine([string]$c).AppendLine('}') }
     }
