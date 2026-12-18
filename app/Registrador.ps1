@@ -8,6 +8,7 @@ $ErrorActionPreference = 'SilentlyContinue'
 . (Join-Path $PSScriptRoot 'Comun.ps1')
 . (Join-Path $PSScriptRoot 'Nativo.ps1')
 . (Join-Path $PSScriptRoot 'Telemetria.ps1')
+. (Join-Path $PSScriptRoot 'Pantallas.ps1')
 
 $alto = Get-RutaDatos 'registrador.detener'
 Remove-Item $alto -Force -ErrorAction SilentlyContinue
@@ -24,6 +25,33 @@ $vigilanteTienda = Nuevo-Vigilante
 $Script:FocoJuego = $null
 $cambiosJuego = Get-RutaDatos 'juego-cambios.json'
 $gpuPref = 'HKCU:\Software\Microsoft\DirectX\UserGpuPreferences'
+# 0.1.25: pantalla donde Game Mode Boost dejó la imagen (solo si quedó solo en la externa)
+$pantJuego = Leer-Json (Get-RutaDatos 'pantalla-juego.json')
+$vigPant = Nuevo-VigilaPantalla
+$cuentaPant = 0
+
+# Si la pantalla de juego se desconecta (apagón, TV apagada), la imagen pasa a la de la
+# laptop a su máxima frecuencia; si vuelve, se deja otra vez solo en ella como estaba.
+function Revisar-PantallaJuego {
+    $act = @(Leer-Pantallas)
+    $presente = (@($act | Where-Object { $_.Ruta -eq $pantJuego.Ruta }).Count -gt 0)
+    $ev = Paso-VigilaPantalla $vigPant $presente
+    if ($ev -eq 'perdida') {
+        Escribir-Log "[pantalla] $($pantJuego.Nombre) se desconectó en plena partida: la imagen pasa a la pantalla de la laptop" 'aviso'
+        if (@($act | Where-Object { $_.Interna }).Count -eq 0) { [void](Poner-Topologia 1); Esperar 3000 }
+        $int = @(Leer-Pantallas | Where-Object { $_.Interna })
+        if ($int.Count -gt 0) { $hz = Poner-HzMaximo $int[0]; Escribir-Log "[pantalla] pantalla de la laptop a $($int[0].Ancho)x$($int[0].Alto) y $hz Hz" }
+        else { Escribir-Log '[pantalla] no encontré la pantalla de la laptop; Windows decide (Win+P)' 'aviso' }
+    } elseif ($ev -eq 'vuelta') {
+        Escribir-Log "[pantalla] $($pantJuego.Nombre) volvió: la imagen vuelve solo a ella como estaba"
+        if ((Get-TopologiaActual) -ne 8) { [void](Poner-Topologia 8); Esperar 4000 }
+        $obj = Buscar-PantallaActiva ([string]$pantJuego.Ruta)
+        if ($obj) {
+            $hz = Poner-ModoGuardado $obj $pantJuego
+            Escribir-Log ("[pantalla] {0}: {1}x{2} a {3} Hz" -f $pantJuego.Nombre, $pantJuego.Ancho, $pantJuego.Alto, $hz) $(if ($hz -eq [int]$pantJuego.Hz) { 'info' } else { 'aviso' })
+        } else { Escribir-Log "[pantalla] $($pantJuego.Nombre) no respondió al volver a dejarla sola" 'aviso' }
+    }
+}
 
 # Ayuda al juego recién detectado. Lo que cambia queda en juego-cambios.json para que Restaurar PC lo deshaga.
 function Ayudar-AlJuego($Juego) {
@@ -47,7 +75,10 @@ function Ayudar-AlJuego($Juego) {
         $otras = @($Script:AppsConFPS | ForEach-Object { [string]$_.Ruta } | Where-Object { $_ -ne $Juego.Ruta })
         # La tienda del juego se queda abierta (el juego puede necesitarla), pero con menos consumo.
         $propia = Get-TiendaDelJuego $Juego.Ruta $carpetasEpic
-        if ($propia) {
+        if ($propia -and -not (Debe-BajarTienda $propia)) {
+            Escribir-Log "[juego] $nombre es de $propia`: se deja con su prioridad y memoria normales (prueba de logros de Epic)"
+        }
+        elseif ($propia) {
             $suyos = @(Get-Process -Name $propia -ErrorAction SilentlyContinue)
             if ($suyos.Count -gt 0) {
                 if (-not ('ModoJuegoB.Recorte' -as [type])) { [void](Cargar-Nativo) }
@@ -135,6 +166,10 @@ while (-not (Test-Path $alto)) {
         $rutaJ = if ($j) { $j.Ruta } else { '' }
         if (Paso-Vigilante $vigilante $rutaJ) { try { Ayudar-AlJuego $j } catch { Escribir-Log "[juego] no se pudo ayudar al juego: $($_.Exception.Message)" 'aviso' } }
         if (Paso-Vigilante $vigilanteTienda $rutaJ 45) { try { Cerrar-TiendaSobrante $j } catch { Escribir-Log "[juego] no se pudo cerrar la tienda: $($_.Exception.Message)" 'aviso' } }
+    }
+    if ($pantJuego -and $pantJuego.SoloExterna -and $pantJuego.Ruta) {
+        $cuentaPant++
+        if ($cuentaPant -ge 3) { $cuentaPant = 0; try { Revisar-PantallaJuego } catch { Escribir-Log "[pantalla] no se pudo revisar la pantalla: $($_.Exception.Message)" 'aviso' } }
     }
     if ($Script:FocoJuego) {
         $delante = Get-PrimerPlano

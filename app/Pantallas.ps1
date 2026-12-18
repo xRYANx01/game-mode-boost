@@ -246,6 +246,43 @@ function Get-ModosPantalla($Pantalla) {
     try { return @([PantallasMJB]::Modos([string]$Pantalla.Gdi)) } catch { return @() }
 }
 
+# Pantallas guardadas que ya no están conectadas o encendidas (0.1.25: TV apagada por un apagón).
+# Devuelve sus nombres; vacío si están todas.
+function Get-PantallasFaltantes($Guardadas, $Actuales) {
+    $rutas = @(Como-Arreglo $Actuales | ForEach-Object { [string]$_.Ruta } | Where-Object { $_ })
+    return @(Como-Arreglo $Guardadas | Where-Object { $_.Ruta -and $rutas -notcontains [string]$_.Ruta } | ForEach-Object { if ($_.Nombre) { [string]$_.Nombre } else { 'una pantalla' } })
+}
+
+# ¿Quedaron las pantallas como estaban? Misma disposición (si se sabe) y cada pantalla guardada
+# con su resolución y frecuencia.
+function Test-PantallasComoAntes($Datos, [int]$TopologiaActual, $Actuales) {
+    $antes = [int]$Datos.TopologiaAntes
+    if (@(1, 2, 4, 8) -contains $antes -and $TopologiaActual -ne $antes) { return $false }
+    foreach ($m in @(Como-Arreglo $Datos.Modos)) {
+        $a = @(Como-Arreglo $Actuales | Where-Object { $_.Ruta -eq $m.Ruta })
+        if ($a.Count -eq 0) { return $false }
+        if ([int]$a[0].Ancho -ne [int]$m.Ancho -or [int]$a[0].Alto -ne [int]$m.Alto -or [int]$a[0].Hz -ne [int]$m.Hz) { return $false }
+    }
+    return $true
+}
+
+# Vigilante de la pantalla de juego (0.1.25). Cada paso dice si está conectada:
+# 'perdida' tras 2 revisiones seguidas sin ella, 'vuelta' tras 2 seguidas con ella
+# después de perderla, '' en otro caso. Como mucho 6 cambios por partida (si la
+# conexión va y viene, se deja de mover la imagen).
+function Nuevo-VigilaPantalla { return [pscustomobject]@{ Perdida = $false; Ausente = 0; Presente = 0; Cambios = 0 } }
+function Paso-VigilaPantalla($V, [bool]$Presente) {
+    if ($V.Cambios -ge 6) { return '' }
+    if ($Presente) {
+        $V.Ausente = 0; $V.Presente++
+        if ($V.Perdida -and $V.Presente -ge 2) { $V.Perdida = $false; $V.Cambios++; return 'vuelta' }
+    } else {
+        $V.Presente = 0; $V.Ausente++
+        if (-not $V.Perdida -and $V.Ausente -ge 2) { $V.Perdida = $true; $V.Cambios++; return 'perdida' }
+    }
+    return ''
+}
+
 # ---------- Lectura y cambios reales (solo Windows) ----------
 function Cargar-Pantallas {
     if (-not (Es-Windows)) { return $false }
@@ -301,6 +338,19 @@ function Poner-HzMaximo($P, [int]$Hz = 0) {
     return 0
 }
 
+# Pone una pantalla en la resolución y frecuencia guardadas. Devuelve la frecuencia que quedó.
+function Poner-ModoGuardado($P, $Guardado) {
+    if (-not (Cargar-Pantallas)) { return 0 }
+    if ([int]$P.Ancho -ne [int]$Guardado.Ancho -or [int]$P.Alto -ne [int]$Guardado.Alto -or [int]$P.Hz -ne [int]$Guardado.Hz) {
+        $r = [PantallasMJB]::PonerModo($P.Gdi, [uint32]$Guardado.Ancho, [uint32]$Guardado.Alto, [uint32]$Guardado.Hz)
+        Escribir-Log "Pantalla $($P.Nombre): $($P.Ancho)x$($P.Alto) a $($P.Hz) Hz -> $($Guardado.Ancho)x$($Guardado.Alto) a $($Guardado.Hz) Hz (resultado $r)"
+        Esperar 1500
+    }
+    $a = @(Leer-Pantallas | Where-Object { $_.Ruta -eq $P.Ruta })
+    if ($a.Count -gt 0) { return [int]$a[0].Hz }
+    return 0
+}
+
 function Buscar-PantallaActiva([string]$Ruta, [switch]$CualquierExterna) {
     $act = @(Leer-Pantallas)
     $p = @($act | Where-Object { $_.Ruta -and $_.Ruta -eq $Ruta })
@@ -338,12 +388,18 @@ function Aplicar-Pantalla {
     }
     $hz = Poner-HzMaximo $obj
     $n = Get-NombrePantalla $obj
+    # 0.1.25: el registrador de la partida vigila esta pantalla; si se desconecta (apagón, TV
+    # apagada) pasa la imagen a la laptop y, si vuelve, la deja otra vez como aquí.
+    if ($pp.SoloExterna -and $hz -gt 0) {
+        try { Guardar-Json (Get-RutaDatos 'pantalla-juego.json') ([pscustomobject]@{ Ruta = $obj.Ruta; Nombre = $n; Ancho = $obj.Ancho; Alto = $obj.Alto; Hz = $hz; SoloExterna = $true }) } catch { }
+    }
     if ($pp.SoloExterna) { $t = 'Imagen solo en {0}, {1}x{2} a {3} Hz: la gráfica la envía directo, sin duplicar en la laptop' -f $n, $obj.Ancho, $obj.Alto, $hz }
     else { $t = '{0}: {1}x{2} a {3} Hz (su máximo)' -f $(if ($obj.Interna) { 'Pantalla de la laptop' } else { $n }), $obj.Ancho, $obj.Alto, $hz }
     return [pscustomobject]@{ Ok = ($hz -gt 0); Texto = $t }
 }
 
 function Restaurar-Pantalla($Datos) {
+    Remove-Item (Get-RutaDatos 'pantalla-juego.json') -Force -ErrorAction SilentlyContinue
     $ok = $true
     $topo = Get-TopologiaActual
     foreach ($m in @(Como-Arreglo $Datos.ModosSolo)) {
@@ -362,6 +418,13 @@ function Restaurar-Pantalla($Datos) {
             $h = Poner-HzMaximo $a ([int]$m.Hz)
             if ($h -ne [int]$m.Hz) { $ok = $false }
         }
+    }
+    # 0.1.25: Windows a veces responde con error pero deja las pantallas bien (o tarda en
+    # aplicarlo). Se vuelve a mirar unos segundos después antes de darlo por fallido.
+    if (-not $ok) {
+        Esperar 3000
+        $ok = Test-PantallasComoAntes $Datos (Get-TopologiaActual) @(Leer-Pantallas)
+        if ($ok) { Escribir-Log 'Pantallas: quedaron como estaban al volver a revisarlas' }
     }
     return [bool]$ok
 }

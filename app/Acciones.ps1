@@ -14,7 +14,10 @@ $Script:OverlayEquilibrado = '00000000-0000-0000-0000-000000000000'
 $Script:GuidCPUMax        = 'bc5038f7-23e0-4960-96da-33abaf5935ec'   # PROCTHROTTLEMAX (estado máximo del procesador)
 $Script:GuidSubUSB        = '2a737441-1930-4402-8d77-b2bebba308a3'
 $Script:GuidSuspUSB       = '48e6b7a6-50f5-4782-a5d4-53bb8f07e226'   # suspensión selectiva de USB
-$Script:ServiciosPausables = @('DiagTrack', 'WSearch')               # telemetría y búsqueda de Windows
+# Telemetría y búsqueda de Windows; 0.1.25: McAfee WebAdvisor (viene instalado en muchas
+# laptops nuevas y revisa cada página y descarga en segundo plano). Por nombre o por el
+# nombre que muestra Windows.
+$Script:ServiciosPausables = @('DiagTrack', 'WSearch', 'McAfee WebAdvisor')
 $Script:GpuPreferencias   = 'HKCU:\Software\Microsoft\DirectX\UserGpuPreferences'
 
 $Script:CodigoVisual = @'
@@ -44,6 +47,11 @@ $Script:Registro = @{
     )
     Visual = @(
         @{ Ruta = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Themes\Personalize'; Nombre = 'EnableTransparency'; Valor = 0 }
+    )
+    # 0.1.25: "Reanudar en este PC" (lo de Enlace Móvil que sigue abierto aunque se cierre:
+    # CrossDeviceResume). Solo si la clave existe, para no crearla en equipos que no la usan.
+    Reanudar = @(
+        @{ Ruta = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\CrossDeviceResume\Configuration'; Nombre = 'IsResumeAllowed'; Valor = 0; SoloSiExiste = $true }
     )
     AppsSegundoPlano = @(
         @{ Ruta = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\BackgroundAccessApplications'; Nombre = 'GlobalUserDisabled'; Valor = 1 }
@@ -143,13 +151,18 @@ function Aplicar-Plan {
 
 function Aplicar-Registro($Lista, $Diario, $Grupo, [switch]$Prueba) {
     foreach ($r in $Lista) {
+        if ($r.SoloSiExiste -and -not $Prueba -and -not (Test-Path $r.Ruta)) { continue }
         $antes = if ($Prueba) { [pscustomobject]@{ Existia = $false; Valor = $null } } else { Leer-ValorRegistro $r.Ruta $r.Nombre }
         Anotar-Cambio $Diario 'Registro' ([pscustomobject]@{ Grupo = $Grupo; Ruta = $r.Ruta; Nombre = $r.Nombre; Existia = $antes.Existia; Antes = $antes.Valor })
         if (-not $Prueba) { Poner-ValorRegistro $r.Ruta $r.Nombre $r.Valor }
     }
     return $true
 }
-function Aplicar-AjustesWindows { param($Accion, $Diario, $Perfil, [switch]$Prueba) Aplicar-Registro $Script:Registro.AjustesWindows $Diario 'AjustesWindows' -Prueba:$Prueba }
+function Aplicar-AjustesWindows {
+    param($Accion, $Diario, $Perfil, [switch]$Prueba)
+    [void](Aplicar-Registro $Script:Registro.AjustesWindows $Diario 'AjustesWindows' -Prueba:$Prueba)
+    return (Aplicar-Registro $Script:Registro.Reanudar $Diario 'Reanudar' -Prueba:$Prueba)
+}
 function Aplicar-AppsSegundoPlano { param($Accion, $Diario, $Perfil, [switch]$Prueba) Aplicar-Registro $Script:Registro.AppsSegundoPlano $Diario 'AppsSegundoPlano' -Prueba:$Prueba }
 
 # Transparencias y animaciones de Windows apagadas (menos trabajo para la gráfica y el escritorio).
@@ -176,13 +189,31 @@ function Aplicar-SuspensionUSB {
 }
 
 # Pausa la telemetría y la búsqueda de Windows mientras se juega (vuelven con Restaurar PC).
+# Texto del paso de servicios al restaurar, según lo que se había pausado (0.1.25).
+function Get-TextoServicios([string[]]$Lista) {
+    $l = @($Lista | Where-Object { $_ })
+    if ($l.Count -eq 0) { return 'Servicios: no se había pausado ninguno' }
+    $partes = @()
+    if (@($l | Where-Object { $_ -eq 'DiagTrack' -or $_ -eq 'WSearch' }).Count -gt 0) { $partes += 'telemetría y búsqueda de Windows' }
+    if (@($l | Where-Object { $_ -match '(?i)mcafee|webadvisor' }).Count -gt 0) { $partes += 'McAfee WebAdvisor' }
+    $otros = @($l | Where-Object { $_ -ne 'DiagTrack' -and $_ -ne 'WSearch' -and $_ -notmatch '(?i)mcafee|webadvisor' })
+    $partes += $otros
+    return "Servicios: $($partes -join ', ')"
+}
+
 function Aplicar-Servicios {
     param($Accion, $Diario, $Perfil, [switch]$Prueba)
     $activos = @()
-    if (-not $Prueba) { $activos = @($Script:ServiciosPausables | Where-Object { $s = Get-Service -Name $_ -ErrorAction SilentlyContinue; $s -and $s.Status -eq 'Running' }) }
+    if (-not $Prueba) {
+        foreach ($n in $Script:ServiciosPausables) {
+            $s = Get-Service -Name $n -ErrorAction SilentlyContinue
+            if (-not $s) { $s = Get-Service -DisplayName $n -ErrorAction SilentlyContinue | Select-Object -First 1 }
+            if ($s -and $s.Status -eq 'Running' -and $activos -notcontains $s.Name) { $activos += $s.Name }
+        }
+    }
     Anotar-Cambio $Diario 'Servicios' ([pscustomobject]@{ Detenidos = @($activos) })
     if ($Prueba) { return $true }
-    if ($activos.Count -eq 0) { return [pscustomobject]@{ Ok = $true; Texto = 'Los servicios de telemetría y búsqueda ya estaban detenidos' } }
+    if ($activos.Count -eq 0) { return [pscustomobject]@{ Ok = $true; Texto = 'Los servicios que se pausan ya estaban detenidos' } }
     $fallos = @()
     foreach ($n in $activos) { try { Stop-Service -Name $n -NoWait -ErrorAction Stop } catch { $fallos += $n } }
     return [pscustomobject]@{ Ok = ($fallos.Count -eq 0); Texto = $Accion.Texto; Detalles = @("Pausados: $($activos -join ', ')"); Avisos = @($fallos | ForEach-Object { "No se pudo pausar $_" }) }
@@ -473,12 +504,13 @@ function Restaurar-Todo {
     }
     $cambios = @(Como-Arreglo $diario.Cambios)
     [array]::Reverse($cambios)
+    $pantallaFaltante = $false
     foreach ($c in $cambios) {
         $ok = $true; $texto = $c.Tipo
         try {
             switch ($c.Tipo) {
                 'Registro' {
-                    $texto = $(switch ($c.Datos.Grupo) { 'AppsSegundoPlano' { 'Apps de la Tienda en segundo plano' } 'Visual' { 'Transparencias de Windows' } default { 'Modo de juego, notificaciones y grabación de Windows' } })
+                    $texto = $(switch ($c.Datos.Grupo) { 'AppsSegundoPlano' { 'Apps de la Tienda en segundo plano' } 'Visual' { 'Transparencias de Windows' } 'Reanudar' { 'Reanudar en este PC (Enlace Móvil)' } default { 'Modo de juego, notificaciones y grabación de Windows' } })
                     if (-not $Prueba) {
                         if ($c.Datos.Existia) { Poner-ValorRegistro $c.Datos.Ruta $c.Datos.Nombre $c.Datos.Antes }
                         else { Remove-ItemProperty -Path $c.Datos.Ruta -Name $c.Datos.Nombre -ErrorAction SilentlyContinue }
@@ -512,8 +544,8 @@ function Restaurar-Todo {
                     if (-not $Prueba) { $ok = Set-ValorAC $c.Datos.Plan $Script:GuidSubUSB $Script:GuidSuspUSB ([int]$c.Datos.Antes) }
                 }
                 'Servicios' {
-                    $texto = 'Servicios de telemetría y búsqueda'
                     $lista = @(Como-Arreglo $c.Datos.Detenidos)
+                    $texto = Get-TextoServicios $lista
                     if ($lista.Count -eq 0) { $texto = 'Servicios: no se había pausado ninguno' }
                     elseif (-not $Prueba) {
                         if (Es-Administrador) { foreach ($n in $lista) { try { Start-Service -Name $n -ErrorAction Stop } catch { $ok = $false } } }
@@ -567,11 +599,26 @@ function Restaurar-Todo {
                 }
                 'Pantalla' {
                     $texto = 'Pantallas y frecuencias'
-                    if (-not $Prueba) { $ok = Restaurar-Pantalla $c.Datos; if (-not $ok) { $texto = 'Pantallas: no se pudieron dejar como estaban (usa Win+P)' } }
+                    if (-not $Prueba) {
+                        # 0.1.25: si falta una pantalla (TV apagada tras un apagón), no se toca nada:
+                        # el diario se guarda y se termina al volver a abrir Recovery con ella encendida.
+                        $faltan = @(Get-PantallasFaltantes @(Como-Arreglo $c.Datos.Modos) @(Leer-Pantallas))
+                        if ($faltan.Count -gt 0) {
+                            $ok = $false; $pantallaFaltante = $true
+                            $texto = "Pantallas: no encuentro $($faltan -join ', '). Enciéndela o conéctala y vuelve a abrir Game Mode Recovery"
+                        } else {
+                            $ok = Restaurar-Pantalla $c.Datos
+                            if (-not $ok) { $pantallaFaltante = $true; $texto = 'Pantallas: no se pudieron dejar como estaban (usa Win+P y vuelve a abrir Game Mode Recovery)' }
+                        }
+                    }
                 }
                 'IconosEscritorio' {
                     $texto = 'Posición de los iconos del escritorio'
-                    if (-not $Prueba) { $ok = Restaurar-IconosEscritorio $c.Datos }
+                    if (-not $Prueba) {
+                        # Con las pantallas distintas a como estaban, Windows los volvería a mover: se espera.
+                        if ($pantallaFaltante) { $ok = $false; $texto = 'Iconos del escritorio: se acomodan cuando las pantallas estén como antes (vuelve a abrir Game Mode Recovery)' }
+                        else { $ok = Restaurar-IconosEscritorio $c.Datos }
+                    }
                 }
                 'Monitor' {
                     $texto = 'Monitor en juego (MSI Afterburner)'
@@ -592,7 +639,7 @@ function Restaurar-Todo {
         $paso = [pscustomobject]@{ Tipo = $c.Tipo; Ok = [bool]$ok; Texto = $texto }
         [void]$res.Add($paso)
         if ($AlTerminarPaso) { try { $null = & $AlTerminarPaso $paso } catch { } }
-        Escribir-Log ("Restaurar {0}: {1}" -f $texto, $(if ($ok) { 'ok' } else { 'FALLÓ' }))
+        Escribir-Log ("Restaurar {0}: {1}" -f $texto, $(if ($ok) { 'ok' } else { 'FALLÓ' })) $(if ($ok) { 'info' } else { 'error' })
     }
     # Si algo falló se conserva el diario para reintentar; si no, se archiva.
     $fallos = @($res | Where-Object { -not $_.Ok })

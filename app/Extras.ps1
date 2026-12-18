@@ -261,7 +261,7 @@ function Get-EntradasRegistro {
     return @($salida)
 }
 
-function Leer-ValorRegistro([string]$Clave, [string]$Valor) {
+function Leer-TextoRegistro([string]$Clave, [string]$Valor) {
     try { $p = Get-ItemProperty -Path $Clave -ErrorAction Stop; return [string]$p.$Valor } catch { return '' }
 }
 function Get-SubclavesRegistro([string]$Clave) {
@@ -386,11 +386,11 @@ function Get-CarpetasDeJuegos {
     }
     # GOG
     foreach ($k in @(Get-SubclavesRegistro 'HKLM:\SOFTWARE\WOW6432Node\GOG.com\Games')) {
-        & $agregar (Leer-ValorRegistro $k 'path') 'GOG' (Leer-ValorRegistro $k 'gameName') (Leer-ValorRegistro $k 'exe') $false
+        & $agregar (Leer-TextoRegistro $k 'path') 'GOG' (Leer-TextoRegistro $k 'gameName') (Leer-TextoRegistro $k 'exe') $false
     }
     foreach ($r in @(Get-RaicesJuegos (Join-Path 'GOG Galaxy' 'Games'))) { foreach ($j in @(Get-ChildItem -LiteralPath $r -Directory -ErrorAction SilentlyContinue)) { & $agregar $j.FullName 'GOG' '' '' $true } }
     # Ubisoft
-    foreach ($k in @(Get-SubclavesRegistro 'HKLM:\SOFTWARE\WOW6432Node\Ubisoft\Launcher\Installs')) { & $agregar (Leer-ValorRegistro $k 'InstallDir') 'Ubisoft' '' '' $true }
+    foreach ($k in @(Get-SubclavesRegistro 'HKLM:\SOFTWARE\WOW6432Node\Ubisoft\Launcher\Installs')) { & $agregar (Leer-TextoRegistro $k 'InstallDir') 'Ubisoft' '' '' $true }
     foreach ($r in @(Get-RaicesJuegos (Join-Path 'Ubisoft' (Join-Path 'Ubisoft Game Launcher' 'games')))) { foreach ($j in @(Get-ChildItem -LiteralPath $r -Directory -ErrorAction SilentlyContinue)) { & $agregar $j.FullName 'Ubisoft' '' '' $true } }
     # EA app, Xbox, Riot, Rockstar y la carpeta Games de cada disco
     foreach ($par in @(@('EA Games', 'EA'), @('Electronic Arts', 'EA'), @('XboxGames', 'Xbox'), @('ModifiableWindowsApps', 'Xbox'), @('Riot Games', 'Riot'), @('Rockstar Games', 'Rockstar'), @('Games', 'Otra'))) {

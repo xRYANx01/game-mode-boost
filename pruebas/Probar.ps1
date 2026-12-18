@@ -255,7 +255,7 @@ Remove-Item (Join-Path $datos 'diario-prueba.json') -ErrorAction SilentlyContinu
 [void](& (Join-Path $app 'ModoJuego.ps1') -Prueba -SinVentana -Simulado (Join-Path $PSScriptRoot 'equipos\01-acer-nitro-v15-rtx4050.json') 6>&1)
 $tipos = @((Leer-Diario).Cambios | ForEach-Object { $_.Tipo })
 Comprobar 'diario Acer: todos los cambios anotados en orden' ((($tipos | Select-Object -Unique) -join ',') -eq 'AppsCerradas,Registro,Animaciones,IconosEscritorio,Pantalla,Servicios,ModoEnergia,SuspensionUSB,VentiladoresAcer,ImpulsoCPU,PerfilEOS,TopeFPS,Monitor,LimiteGPU,Registrador') ($tipos -join ',')
-Comprobar 'diario Acer: 8 valores de registro con su valor anterior' (@((Leer-Diario).Cambios | Where-Object { $_.Tipo -eq 'Registro' -and $_.Datos.PSObject.Properties.Name -contains 'Existia' }).Count -eq 8)
+Comprobar 'diario Acer: 9 valores (con Reanudar, 0.1.25) de registro con su valor anterior' (@((Leer-Diario).Cambios | Where-Object { $_.Tipo -eq 'Registro' -and $_.Datos.PSObject.Properties.Name -contains 'Existia' }).Count -eq 9)
 [void](& (Join-Path $app 'RestaurarPC.ps1') -Prueba -SinVentana -Simulado (Join-Path $PSScriptRoot 'equipos\01-acer-nitro-v15-rtx4050.json') 6>&1)
 $salNada = (@(& (Join-Path $app 'RestaurarPC.ps1') -Prueba -SinVentana 6>&1) -join ' ')
 Comprobar 'restaurar sin diario: avisa que no hay nada que recuperar' ($salNada -match 'no está activo' -and $salNada -notmatch 'Deshaciendo')
@@ -1059,6 +1059,56 @@ $Script:SoloPrueba = $true
 $rNada = @(Restaurar-Todo -Prueba)
 $Script:SoloPrueba = $false
 Comprobar 'Restaurar-Todo sin diario: "No hay nada que recuperar"' ($rNada.Count -eq 1 -and $rNada[0].Tipo -eq 'Nada' -and $rNada[0].Texto -eq 'No hay nada que recuperar')
+
+# ---------- 0.1.25) Apps nuevas, Enlace Móvil, WebAdvisor, pantalla desconectada, logros ----------
+$funcs = @{}; $dupl = @()
+foreach ($f in Get-ChildItem $app -Filter *.ps1) {
+    foreach ($mm in [regex]::Matches((Get-Content $f.FullName -Raw), '(?m)^function ([A-Za-z0-9_-]+)')) {
+        $fn = $mm.Groups[1].Value
+        if ($funcs.ContainsKey($fn)) { $dupl += "$fn ($($funcs[$fn]) y $($f.Name))" } else { $funcs[$fn] = $f.Name }
+    }
+}
+Comprobar 'ninguna función repetida entre módulos (la última cargada pisaría a la otra)' ($dupl.Count -eq 0) ($dupl -join '; ')
+$lv = Leer-ValorRegistro 'HKCU:\Software\NoExiste-MJB' 'Nada'
+Comprobar 'Leer-ValorRegistro de Acciones dice si el valor existía (Restaurar lo devuelve, no lo borra)' ($null -ne $lv -and $lv.PSObject.Properties.Name -contains 'Existia' -and -not $lv.Existia)
+$cerrar25 = @(Get-ListaACerrar ([pscustomobject]@{ CerrarRadeon = $false }) @())
+Comprobar 'se cierran el monitor de experiencia de Acer y el actualizador de apps' ($cerrar25 -contains 'AppMonitorPlugIn' -and $cerrar25 -contains 'HostAppServiceUpdater')
+Comprobar 'esos dos no se reabren al restaurar' ($Script:NoReabrir -contains 'AppMonitorPlugIn' -and $Script:NoReabrir -contains 'HostAppServiceUpdater')
+Comprobar 'el navegador interno del panel de Acer se cierra' (Debe-CerrarPorRuta 'CefSharp.BrowserSubprocess' 'C:\Program Files\Acer\QuickPanel\OSD\CefSharp.BrowserSubprocess.exe')
+Comprobar 'CefSharp de otros programas o juegos no se toca' (-not (Debe-CerrarPorRuta 'CefSharp.BrowserSubprocess' 'C:\Program Files\OtraApp\CefSharp.BrowserSubprocess.exe') -and -not (Debe-CerrarPorRuta 'CefSharp.BrowserSubprocess' 'D:\Epic Games\Acer\CefSharp.BrowserSubprocess.exe') -and -not (Debe-CerrarPorRuta 'CefSharp.BrowserSubprocess' '') -and -not (Debe-CerrarPorRuta 'NitroSense' 'C:\Program Files\Acer\NitroSense\NitroSense.exe'))
+$rean = @($Script:Registro.Reanudar)
+Comprobar 'Enlace Móvil: se apaga "Reanudar en este PC" solo si la clave existe' ($rean.Count -eq 1 -and $rean[0].Nombre -eq 'IsResumeAllowed' -and $rean[0].Valor -eq 0 -and $rean[0].SoloSiExiste -and $rean[0].Ruta -match 'CrossDeviceResume\\Configuration$')
+$dR = [pscustomobject]@{ Cambios = @() }
+[void](Aplicar-AjustesWindows -Accion $null -Diario $dR -Perfil $null -Prueba)
+Comprobar 'Ajustes de Windows anota también "Reanudar" en el diario' (@($dR.Cambios | Where-Object { $_.Tipo -eq 'Registro' -and $_.Datos.Grupo -eq 'Reanudar' }).Count -eq 1)
+$codAcc = Get-Content (Join-Path $raiz 'app\Acciones.ps1') -Raw
+Comprobar 'Recovery nombra "Reanudar en este PC" al devolverlo' ($codAcc -match "'Reanudar' \{ 'Reanudar en este PC \(Enlace Móvil\)' \}")
+Comprobar 'McAfee WebAdvisor se pausa mientras juegas (si está)' ($Script:ServiciosPausables -contains 'McAfee WebAdvisor' -and $codAcc -match 'Get-Service -DisplayName \$n')
+Comprobar 'texto de servicios: WebAdvisor y telemetría' ((Get-TextoServicios @('DiagTrack','McAfee WebAdvisor')) -eq 'Servicios: telemetría y búsqueda de Windows, McAfee WebAdvisor')
+Comprobar 'texto de servicios: ninguno' ((Get-TextoServicios @()) -eq 'Servicios: no se había pausado ninguno')
+$guard = @([pscustomobject]@{ Ruta = 'A'; Nombre = 'Laptop'; Ancho = 1920; Alto = 1080; Hz = 144 }, [pscustomobject]@{ Ruta = 'B'; Nombre = 'TV Samsung'; Ancho = 1920; Alto = 1080; Hz = 60 })
+Comprobar 'pantalla faltante al restaurar: se nombra' (((Get-PantallasFaltantes $guard @($guard[0])) -join ',') -eq 'TV Samsung')
+Comprobar 'sin pantallas faltantes: lista vacía' (@(Get-PantallasFaltantes $guard $guard).Count -eq 0)
+$datP = [pscustomobject]@{ TopologiaAntes = 4; Modos = $guard }
+Comprobar 'pantallas como antes: misma disposición, resolución y Hz' (Test-PantallasComoAntes $datP 4 $guard)
+Comprobar 'pantallas no como antes: otra disposición' (-not (Test-PantallasComoAntes $datP 8 $guard))
+Comprobar 'pantallas no como antes: otra frecuencia' (-not (Test-PantallasComoAntes $datP 4 @($guard[0], [pscustomobject]@{ Ruta = 'B'; Ancho = 1920; Alto = 1080; Hz = 30 })))
+Comprobar 'Recovery no mueve los iconos si falta una pantalla y guarda el diario' ($codAcc -match 'if \(\$pantallaFaltante\) \{ \$ok = \$false' -and $codAcc -match 'Get-PantallasFaltantes')
+Comprobar 'los pasos que fallan al restaurar quedan como error en el registro' ($codAcc -match "\`$\(if \(\`$ok\) \{ 'info' \} else \{ 'error' \}\)")
+$vp = Nuevo-VigilaPantalla
+$evs = @(foreach ($pr in @($true, $false, $false, $false, $true, $true, $true)) { Paso-VigilaPantalla $vp $pr })
+Comprobar 'pantalla de juego: perdida tras 2 revisiones sin ella y vuelta tras 2 con ella' (($evs -join ',') -eq ',,perdida,,,vuelta,')
+$vp = Nuevo-VigilaPantalla
+Comprobar 'pantalla de juego: un parpadeo de una revisión no cuenta' ((@(foreach ($pr in @($false, $true, $false, $true)) { Paso-VigilaPantalla $vp $pr }) -join '') -eq '')
+$vp = Nuevo-VigilaPantalla
+$evs = @(foreach ($i in 1..20) { Paso-VigilaPantalla $vp $false; Paso-VigilaPantalla $vp $false; Paso-VigilaPantalla $vp $true; Paso-VigilaPantalla $vp $true })
+Comprobar 'pantalla de juego: si va y viene, como mucho 6 cambios' (@($evs | Where-Object { $_ }).Count -eq 6)
+$codReg3 = Get-Content (Join-Path $raiz 'app\Registrador.ps1') -Raw
+$codPan = Get-Content (Join-Path $raiz 'app\Pantallas.ps1') -Raw
+Comprobar 'el registrador vigila la pantalla de juego y carga Pantallas.ps1' ($codReg3 -match "Pantallas\.ps1" -and $codReg3 -match 'Revisar-PantallaJuego' -and $codReg3 -match 'Poner-Topologia 8' -and $codReg3 -match 'Poner-Topologia 1')
+Comprobar 'Boost guarda la pantalla de juego y Recovery la borra' ($codPan -match "Guardar-Json \(Get-RutaDatos 'pantalla-juego\.json'\)" -and $codPan -match "Remove-Item \(Get-RutaDatos 'pantalla-juego\.json'\)")
+Comprobar 'logros: a la tienda de Epic no se le baja prioridad ni memoria' (-not (Debe-BajarTienda 'EpicGamesLauncher') -and (Debe-BajarTienda 'steam') -and -not (Debe-BajarTienda ''))
+Comprobar 'el registrador usa esa regla' ($codReg3 -match 'Debe-BajarTienda \$propia')
 
 Remove-Item $datos -Recurse -Force -ErrorAction SilentlyContinue
 Write-Host ''

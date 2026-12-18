@@ -203,7 +203,7 @@ function New-PlanOptimizacion {
             Texto = 'Quitar el permiso de segundo plano a las apps de la Tienda'; Parametros = $null })
         # Opcional: si el resto del plan no necesita administrador, no se pide solo por esto.
         [void]$acciones.Add([pscustomobject]@{ Id = 'Servicios'; Admin = $true; Opcional = $true
-            Texto = 'Pausar la telemetría y la búsqueda de Windows mientras juegas'; Parametros = $null })
+            Texto = 'Pausar la telemetría y la búsqueda de Windows (y McAfee WebAdvisor, si está) mientras juegas'; Parametros = $null })
         # Con el turbo apagado se usa "Equilibrado", como la versión A: "Mejor rendimiento"
         # ignora el tope del 99 % del procesador y el turbo vuelve a encenderse.
         $impPrevio = Get-ImpulsoCPU $Perfil $Nivel $Calibracion

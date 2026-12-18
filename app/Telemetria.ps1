@@ -256,6 +256,10 @@ function Get-TiendaDelJuego([string]$Ruta, [string[]]$CarpetasEpic) {
     return $null
 }
 
+# ¿Se le baja la prioridad y la memoria a la tienda del propio juego? (0.1.25) A la de Epic
+# no: su superposición muestra los logros y se prueba si así vuelven a salir. Steam sí.
+function Debe-BajarTienda([string]$Tienda) { return ([bool]$Tienda -and $Tienda -ne 'EpicGamesLauncher') }
+
 # Tienda que sobra: la otra de las dos (Steam o Epic). Nunca la del propio juego, que se
 # queda abierta con menos consumo, ni la de otro juego que también esté abierto.
 function Get-TiendaSobrante([string]$RutaJuego, [string[]]$OtrasRutas, [string[]]$CarpetasEpic) {

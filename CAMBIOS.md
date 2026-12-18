@@ -1,5 +1,14 @@
 # Cambios
 
+## 0.1.25 (18 dic 2026) - Pantalla que se desconecta, más apps de fondo y Enlace Móvil
+- **Si la TV o el monitor se desconecta en plena partida** (un apagón, la TV se apaga): cuando Boost dejó la imagen solo en la pantalla externa, mientras juegas revisa cada pocos segundos que siga ahí. Si desaparece, pasa la imagen a la pantalla de la laptop a su máxima frecuencia; si vuelve, deja otra vez la imagen solo en ella con la resolución y frecuencia que tenía. Un corte de un segundo no cuenta, y si la conexión va y viene, como mucho hace 6 cambios por partida. El menú de resolución del propio juego no se puede cambiar desde fuera mientras corre.
+- **Game Mode Recovery con una pantalla apagada:** si falta una pantalla que había al activar Boost, Recovery no toca las pantallas ni los iconos del escritorio (Windows los volvería a desordenar), deshace todo lo demás y te pide encenderla o conectarla y volver a abrir Recovery. Si Windows responde con error al devolver las pantallas, Recovery vuelve a mirar unos segundos después antes de darlo por fallido. Los pasos que fallan ahora quedan como error en el registro.
+- **Ajustes de Windows que se devuelven bien:** al restaurar, el modo de juego, las notificaciones, la grabación en segundo plano, las transparencias y el permiso de segundo plano de las apps se borraban en lugar de volver a su valor anterior, porque dos partes de la app tenían una función con el mismo nombre. Windows los dejaba en su valor de fábrica. Ahora vuelven al valor exacto que tenían, y una prueba revisa que no haya funciones repetidas.
+- **Más programas de fondo que se cierran:** el monitor de experiencia de usuario de Acer, el actualizador de apps del fabricante y el navegador interno del panel de Acer (solo el que está en la carpeta de Acer; otras apps que usan el mismo componente no se tocan). No se vuelven a abrir: los abre Windows o su programa cuando hacen falta.
+- **Enlace Móvil:** Windows volvía a abrir "Reanudar en este PC" aunque Boost lo cerrara. Ahora, mientras juegas, se apaga esa opción y Recovery la deja como estaba. Solo en equipos que la tienen.
+- **McAfee WebAdvisor:** si está instalado (viene en muchas laptops nuevas), se pausa mientras juegas, con los otros servicios opcionales, y vuelve con Recovery.
+- **Prueba de logros de Epic:** si el juego es de Epic, ya no se le baja la prioridad ni la memoria a Epic Games Launcher, para comprobar si así vuelven a salir los avisos de logros. Steam sigue igual.
+
 ## 0.1.24 (17 dic 2026) - Game Mode Recovery sin Boost activo
 - **"No hay nada que recuperar":** si abres Game Mode Recovery cuando Game Mode Boost no está activo, la ventana lo dice desde el principio. Antes mostraba "Deshaciendo lo que hizo Game Mode Boost" y "Deshaciendo los cambios..." y solo al final avisaba que no había nada que deshacer, lo que podía confundir. Siguen el botón Cerrar y el cierre automático.
 

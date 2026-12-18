@@ -25,7 +25,14 @@ $Script:ProgramasACerrar = @(
     'Dropbox','GoogleDriveFS','iCloudDrive','iCloudServices','ArmouryCrate','LenovoVantage',
     # 0.1.21: actualizadores y fondos de pantalla animados (no hacen falta para jugar)
     'GoogleUpdate','MicrosoftEdgeUpdate','AdobeARM','jusched','CCleaner64','CCleanerBrowser',
-    'wallpaper32','wallpaper64','Lively','Rainmeter'
+    'wallpaper32','wallpaper64','Lively','Rainmeter',
+    # 0.1.25: programa de mejora de experiencia de Acer y actualizador de apps de fabricante
+    'AppMonitorPlugIn','HostAppServiceUpdater'
+)
+# 0.1.25: procesos que se cierran solo si están en una carpeta concreta (el mismo nombre
+# lo usan otros programas: CefSharp lo llevan muchas apps, aquí solo el panel de Acer).
+$Script:CerrarPorRuta = @(
+    @{ Nombre = 'CefSharp.BrowserSubprocess'; Ruta = '(?i)\\Acer\\' }
 )
 # Inteligencias artificiales en segundo plano (0.1.21). Claude va aparte (opción "Cerrar Claude").
 $Script:IAsACerrar = @(
@@ -51,7 +58,8 @@ $Script:NoReabrir = @(
     'SearchHost','CalculatorApp','SystemSettings','Photos','PhotosApp','Taskmgr','GameBar','mspaint','SnippingTool',
     'WINWORD','EXCEL','POWERPNT','olk','OUTLOOK','Acrobat','AcroRd32',
     'WidgetBoard','MicrosoftStartFeedProvider','CrossDeviceResume','AppActions','XboxPcAppFT',
-    'AMDRSServ','AMDRSSrcExt','cncmd','ReflectMonitor','QuickPanelOSD'
+    'AMDRSServ','AMDRSSrcExt','cncmd','ReflectMonitor','QuickPanelOSD',
+    'AppMonitorPlugIn','HostAppServiceUpdater','CefSharp.BrowserSubprocess'
 )
 # Se reabren con su tarea de inicio de Windows (vuelven minimizados, como al encender)
 $Script:TareasDeInicio = @{ 'NitroSense' = 'NitroSenseLauncher'; 'QuickPanel' = 'QuickPanelLauncher'; 'RadeonSoftware' = 'StartCN' }
@@ -109,6 +117,14 @@ function Get-ListaACerrar($Parametros, [string[]]$Extra) {
 # Cerrados que pueden volver a abrirse solos y conviene revisar (sin los widgets, que Windows reabre siempre)
 function Get-Relanzados([string[]]$Cerrados, [string[]]$Ignorar) {
     return @($Cerrados | Where-Object { $_ -and $Ignorar -notcontains $_ } | Select-Object -Unique)
+}
+
+# ¿Se cierra este proceso por su carpeta? (0.1.25) Sin ruta no se cierra nada.
+function Debe-CerrarPorRuta([string]$Nombre, [string]$Ruta) {
+    if (-not $Nombre -or -not $Ruta) { return $false }
+    if ($Ruta -match $Script:CarpetasDeJuegos) { return $false }
+    foreach ($r in $Script:CerrarPorRuta) { if ($r.Nombre -eq $Nombre -and $Ruta -match $r.Ruta) { return $true } }
+    return $false
 }
 
 # Título de una ventana con cambios sin guardar ("*Documento" o "Documento*")
@@ -240,6 +256,19 @@ function Aplicar-CerrarApps {
         & $agregar $info
         [void]$cerradosFondo.Add($n)
         [void]$detalles.Add("Cerrado: $n (IA)")
+    }
+
+    # 1c) Procesos que solo se cierran desde una carpeta concreta (0.1.25: navegador interno del panel de Acer)
+    if (-not $Prueba) {
+        $porRuta = @(Get-Process -ErrorAction SilentlyContinue | Where-Object { $_.SessionId -eq $sesion -and $propios -notcontains $_.Id -and $extra -notcontains $_.ProcessName } | Where-Object {
+            $r = $null; try { $r = $_.Path } catch { }
+            Debe-CerrarPorRuta $_.ProcessName $r })
+        if ($porRuta.Count -gt 0) {
+            $nombresRuta = @($porRuta | ForEach-Object { $_.ProcessName } | Select-Object -Unique)
+            $porRuta | Stop-Process -Force -ErrorAction SilentlyContinue
+            Esperar 1000
+            [void]$detalles.Add("Cerrado: $($nombresRuta -join ', ') ($($porRuta.Count) proceso(s) del panel de Acer)")
+        }
     }
 
     # 2) Navegadores y documentos: solo como al pulsar la X
