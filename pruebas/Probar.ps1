@@ -191,15 +191,15 @@ Comprobar 'versión 0.1.0 < v0.2.0' ((Comparar-Version '0.1.0' 'v0.2.0') -eq -1)
 Comprobar 'versión 1.0.0 = v1.0' ((Comparar-Version '1.0.0' 'v1.0') -eq 0)
 Comprobar 'versión 0.10.0 > 0.9.5' ((Comparar-Version '0.10.0' '0.9.5') -eq 1)
 Comprobar 'sin repositorio no consulta GitHub' ($null -eq (Buscar-VersionNueva -Forzar))
-$env:USERNAME = 'RyanPrueba'; $env:COMPUTERNAME = 'LAPTOP-XYZ123'
-$limpio = Quitar-DatosPersonales 'C:\Users\RyanPrueba\AppData en LAPTOP-XYZ123'
-Comprobar 'quita usuario y nombre del equipo' ($limpio -notmatch 'RyanPrueba|LAPTOP-XYZ123') $limpio
-Escribir-Log 'prueba de registro de RyanPrueba en LAPTOP-XYZ123'
+$env:USERNAME = 'UsuarioPrueba'; $env:COMPUTERNAME = 'LAPTOP-XYZ123'
+$limpio = Quitar-DatosPersonales 'C:\Users\UsuarioPrueba\AppData en LAPTOP-XYZ123'
+Comprobar 'quita usuario y nombre del equipo' ($limpio -notmatch 'UsuarioPrueba|LAPTOP-XYZ123') $limpio
+Escribir-Log 'prueba de registro de UsuarioPrueba en LAPTOP-XYZ123'
 $zip = Crear-PaqueteRegistro $acer (Join-Path $datos 'paquete.zip')
 Comprobar 'paquete creado' (Test-Path $zip)
 $ex = Join-Path $datos 'ex'; Expand-Archive $zip $ex
 $todo = (Get-ChildItem $ex -Recurse -File | ForEach-Object { Get-Content $_.FullName -Raw }) -join ' '
-Comprobar 'paquete sin datos personales' ($todo -notmatch 'RyanPrueba|LAPTOP-XYZ123')
+Comprobar 'paquete sin datos personales' ($todo -notmatch 'UsuarioPrueba|LAPTOP-XYZ123')
 Comprobar 'paquete incluye equipo y versión' ((Test-Path (Join-Path $ex 'equipo.json')) -and (Test-Path (Join-Path $ex 'version.txt')))
 
 Write-Host '7) Fortnite: sugerir, respaldar, aplicar y volver'
@@ -587,7 +587,7 @@ try {
     $sifu = @($j4 | Where-Object { $_.Nombre -eq 'Sifu' })
     Comprobar 'un juego de Steam instalado después aparece en la lista' ($j4.Count -eq 2 -and $sifu.Count -eq 1 -and $sifu[0].Tienda -eq 'Steam' -and $sifu[0].Archivo -eq $iniSifu) (($j4 | ForEach-Object { "$($_.Nombre)/$($_.Tienda)" }) -join ',')
     Comprobar 'la lista sale en orden alfabético' ($j4[0].Nombre -eq 'PBZ' -and $j4[1].Nombre -eq 'Sifu')
-    # PBZ real: sin ejecutable -Shipping; el juego es platform\epicgamestore\PBZ.exe (Dec 15, laptop de Ryan)
+    # PBZ real: sin ejecutable -Shipping; el juego es platform\epicgamestore\PBZ.exe (Dec 15, laptop de pruebas)
     $pbz2 = Join-Path $epic 'PBZReal'
     $w2 = Join-Path $pbz2 (Join-Path 'ProjectPBZ2' (Join-Path 'Binaries' 'Win64')); New-Item -ItemType Directory -Force $w2 | Out-Null
     New-Item -ItemType Directory -Force (Join-Path $pbz2 '.egstore') | Out-Null
@@ -920,7 +920,7 @@ Comprobar 'los cuadros de texto de Settings usan la fuente fija (sin choque $mon
 Comprobar 'la ventanita de carga se ensancha si el título no cabe' ((Get-Content (Join-Path $app 'Interfaz.ps1') -Raw) -match 'MeasureText\(\$t1\.Text')
 
 Write-Host '0.1.20) Ventiladores y temperaturas en porcentaje de cada equipo'
-# Ejemplo de Ryan: 6000 de 7000 RPM sirve en su laptop, pero otra puede llegar solo a 5000.
+# Ejemplo: 6000 de 7000 RPM sirve en la laptop de pruebas, pero otra puede llegar solo a 5000.
 $o7 = Get-ObjetivoVentilador 7000; $o5 = Get-ObjetivoVentilador 5000
 Comprobar 'ventiladores: objetivo = 86 % del máximo de cada equipo (7000 -> ~6020, 5000 -> 4300)' ($o7.Objetivo -eq 6020 -and $o5.Objetivo -eq 4300)
 Comprobar 'ventiladores: con 5000 RPM de máximo nunca busca 6000' ($o5.Max -lt 5000 -and $o5.Objetivo -lt 6000)

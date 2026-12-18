@@ -154,7 +154,7 @@ function Ultimo-RespaldoFortnite {
 }
 
 # ---------- Pantalla de juegos de Unreal según Boost (0.1.11) ----------
-# Pedido de Ryan (PBZ): sin Boost, el juego en ventana sin bordes (se ve completo en Duplicar);
+# Pedido del autor (PBZ): sin Boost, el juego en ventana sin bordes (se ve completo en Duplicar);
 # con Boost, pantalla completa a la resolución elegida. Boost guarda los valores de antes en el
 # diario y Game Mode Recovery los devuelve. Solo toca las claves de pantalla de GameUserSettings.ini.
 $Script:ClavesPantallaUE = @('FullscreenMode', 'LastConfirmedFullscreenMode', 'PreferredFullscreenMode',

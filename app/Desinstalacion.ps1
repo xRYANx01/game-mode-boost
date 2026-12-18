@@ -1,6 +1,6 @@
 ﻿# ==========================================================================
 #  MODO JUEGO (versión B) - Desinstalacion.ps1
-#  "Desinstalar todo de una vez" (0.1.19, recomendación 4 aprobada por Ryan):
+#  "Desinstalar todo de una vez" (0.1.19, recomendación 4 aprobada por el autor):
 #    1. Si Game Mode Boost está activo, primero deja todo como estaba (Recovery).
 #    2. Si el usuario lo pide, devuelve los ajustes que Game Mode Settings
 #       cambió en sus juegos (pantalla sin bordes, gráficos de Fortnite).

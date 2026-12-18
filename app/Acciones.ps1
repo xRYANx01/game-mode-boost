@@ -375,7 +375,7 @@ function Get-ManifiestosEpic {
             [void]$salida.Add([pscustomobject]@{ InstallLocation = $base; LaunchExecutable = [string]$m.LaunchExecutable; ExtraExes = @(Get-ExesShippingEn $base) })
         } catch { }
     } }
-    # El lanzador nuevo de Epic no siempre deja manifiestos (laptop de Ryan, 0.1.8): también se
+    # El lanzador nuevo de Epic no siempre deja manifiestos (laptop de pruebas, 0.1.8): también se
     # miran las carpetas "Epic Games" de cada disco; cada subcarpeta con .egstore es un juego.
     $raices = @()
     foreach ($r in @($env:ProgramFiles, ${env:ProgramFiles(x86)})) { if ($r) { $raices += (Join-Path $r 'Epic Games') } }

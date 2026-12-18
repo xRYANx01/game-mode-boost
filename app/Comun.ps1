@@ -8,7 +8,7 @@
 $Script:RaizApp = Split-Path -Parent $PSCommandPath
 if (-not $Script:RaizApp) { $Script:RaizApp = $PSScriptRoot }
 
-# Texto de Game Mode Recovery cuando Boost no está activo (0.1.24, palabras de Ryan).
+# Texto de Game Mode Recovery cuando Boost no está activo (0.1.24, pedido del autor).
 $Script:TextoNadaQueRecuperar = 'No hay nada que recuperar'
 
 function Get-CarpetaDatos {
@@ -106,7 +106,7 @@ function Escribir-Log([string]$Texto, [string]$Tipo = 'info') {
 # Cada cambio se anota ANTES de aplicarse, con el valor anterior. Si la PC se apaga
 # a mitad de camino, Restaurar PC encuentra el diario y deshace lo que haya.
 # En modo prueba (-Prueba) el diario va aparte: nunca debe pisar ni simular el real, porque
-# Game Mode Recovery lo usaría para "devolver" valores inventados (0.1.8, laptop de Ryan).
+# Game Mode Recovery lo usaría para "devolver" valores inventados (0.1.8, laptop de pruebas).
 $Script:SoloPrueba = $false
 function Get-RutaDiario { if ($Script:SoloPrueba) { return (Get-RutaDatos 'diario-prueba.json') }; return (Get-RutaDatos 'diario.json') }
 
