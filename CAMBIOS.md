@@ -1,5 +1,8 @@
 # Cambios
 
+## 0.1.27 (20 dic 2026) - Iconos del escritorio sin huecos
+- **Iconos por casilla:** Windows separa los iconos distinto según cómo uses las pantallas (por ejemplo, más separados con solo la TV que en Duplicar). Al pasar de una forma a otra, cada icono caía en la casilla más cercana y quedaban filas o columnas vacías. Ahora Boost guarda también la separación, y si Recovery encuentra otra, pone cada icono en la misma columna y fila en vez de en el mismo píxel. Si no puede saber la separación (iconos sueltos, sin rejilla), los deja como antes.
+
 ## 0.1.26 (19 dic 2026) - Game Mode Recovery ya no deja Boost trabado
 - **Pantallas en "solo segunda pantalla":** si Boost dejó la imagen solo en la TV o el monitor, Recovery buscaba la pantalla de la laptop entre las encendidas, no la encontraba (estaba apagada, no desconectada) y nunca terminaba: los iconos tampoco volvían y Boost seguía diciendo que estaba activo. Ahora Recovery vuelve primero a la disposición que tenías (por ejemplo, Duplicar) y luego revisa. Si una pantalla falta de verdad, la imagen queda en la laptop.
 - **Boost nunca se queda trabado:** antes, si un paso de Recovery fallaba, Boost seguía "activo" y no había forma clara de salir. Ahora Recovery termina siempre: lo que no pudo deshacer queda anotado y se vuelve a intentar la próxima vez que abras Recovery, aunque Boost ya no esté activo. Mientras tanto puedes volver a usar Boost.

@@ -467,6 +467,48 @@ function Get-MovimientosIconos($Guardados, $Actuales) {
     return @($mov)
 }
 
+# 0.1.27: cada forma de usar las pantallas (solo TV, Duplicar...) tiene su propia separación
+# entre iconos. Si al restaurar la separación es otra, las posiciones en píxeles caen en la
+# casilla más cercana y quedan huecos. Se convierten por casilla (columna y fila).
+# $Esp* = [pscustomobject]@{ X; Y } (separación); devuelve la lista con X e Y convertidas,
+# o la original si no hace falta o no se puede (falta un dato, o dos caerían en la misma casilla).
+# Separación de la rejilla medida en las propias posiciones: el máximo común divisor de las
+# distancias entre columnas (y entre filas). $null si no se puede saber o si los iconos están
+# sueltos (sin rejilla: menos de 40 px).
+function Get-RejillaIconos($Iconos) {
+    $l = @(Como-Arreglo $Iconos)
+    $mcd = { param($a, $b) while ($b -ne 0) { $t = $b; $b = $a % $b; $a = $t }; return $a }
+    $paso = foreach ($eje in 'X', 'Y') {
+        $v = @($l | ForEach-Object { [int]$_.$eje } | Sort-Object -Unique)
+        $p = 0
+        for ($i = 1; $i -lt $v.Count; $i++) { $p = & $mcd $p ($v[$i] - $v[0]) }
+        $p
+    }
+    if ($paso[0] -lt 40 -or $paso[1] -lt 40) { return $null }
+    return [pscustomobject]@{ X = [int]$paso[0]; Y = [int]$paso[1] }
+}
+
+function Convertir-IconosPorCasilla($Guardados, $EspGuardado, $EspActual, $Actuales) {
+    $g = @(Como-Arreglo $Guardados)
+    if ($g.Count -eq 0 -or -not $EspGuardado -or -not $EspActual) { return $g }
+    $sxg = [int]$EspGuardado.X; $syg = [int]$EspGuardado.Y; $sxa = [int]$EspActual.X; $sya = [int]$EspActual.Y
+    if ($sxg -le 0 -or $syg -le 0 -or $sxa -le 0 -or $sya -le 0) { return $g }
+    if ($sxg -eq $sxa -and $syg -eq $sya) { return $g }
+    $a = @(Como-Arreglo $Actuales)
+    $ogx = [int](($g | Measure-Object X -Minimum).Minimum) % $sxg; $ogy = [int](($g | Measure-Object Y -Minimum).Minimum) % $syg
+    $oax = $ogx; $oay = $ogy
+    if ($a.Count -gt 0) { $oax = [int](($a | Measure-Object X -Minimum).Minimum) % $sxa; $oay = [int](($a | Measure-Object Y -Minimum).Minimum) % $sya }
+    $res = @(); $vistos = @{}
+    foreach ($i in $g) {
+        $col = [int][math]::Round(([int]$i.X - $ogx) / $sxg); $fila = [int][math]::Round(([int]$i.Y - $ogy) / $syg)
+        $k = "$col,$fila"
+        if ($vistos.ContainsKey($k)) { return $g }
+        $vistos[$k] = $true
+        $res += [pscustomobject]@{ Nombre = $i.Nombre; X = $oax + $sxa * $col; Y = $oay + $sya * $fila }
+    }
+    return $res
+}
+
 # ---------- Lado real (Windows) ----------
 $Script:CodigoIconos = @'
 using System;
@@ -567,7 +609,7 @@ function Aplicar-IconosEscritorio {
     if ($lista.Count -eq 0) {
         return [pscustomobject]@{ Ok = $true; Texto = 'Iconos del escritorio: no pude leer dónde están; si cambian de sitio, Windows los coloca solo' }
     }
-    Anotar-Cambio $Diario 'IconosEscritorio' ([pscustomobject]@{ Iconos = @($lista | ForEach-Object { [pscustomobject]@{ Nombre = $_.Nombre; X = $_.X; Y = $_.Y } }) })
+    Anotar-Cambio $Diario 'IconosEscritorio' ([pscustomobject]@{ Iconos = @($lista | ForEach-Object { [pscustomobject]@{ Nombre = $_.Nombre; X = $_.X; Y = $_.Y } }); Espaciado = (Get-RejillaIconos $lista) })
     return [pscustomobject]@{ Ok = $true; Texto = "Guardada la posición de $($lista.Count) iconos del escritorio" }
 }
 
@@ -581,6 +623,15 @@ function Restaurar-IconosEscritorio($Datos) {
         Start-Sleep -Milliseconds 2500
         $actuales = @()
         try { $actuales = @(Get-IconosEscritorio) } catch { Escribir-Log "Iconos del escritorio: $($_.Exception.Message)" 'aviso'; break }
+        if ($vuelta -eq 1) {
+            # 0.1.27: si la separación de los iconos no es la de cuando se guardaron, por casilla
+            $espAct = Get-RejillaIconos $actuales
+            $conv = @(Convertir-IconosPorCasilla $guardados $Datos.Espaciado $espAct $actuales)
+            if ($Datos.Espaciado -and $espAct -and ([int]$Datos.Espaciado.X -ne $espAct.X -or [int]$Datos.Espaciado.Y -ne $espAct.Y)) {
+                Escribir-Log "Iconos del escritorio: otra separación ($($Datos.Espaciado.X)x$($Datos.Espaciado.Y) -> $($espAct.X)x$($espAct.Y)), se ponen por casilla"
+            }
+            $guardados = $conv
+        }
         $mov = @(Get-MovimientosIconos $guardados $actuales)
         $pendientes = $mov.Count
         if ($mov.Count -eq 0) { break }

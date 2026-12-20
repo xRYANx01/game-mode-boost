@@ -1140,6 +1140,22 @@ Comprobar 'Boost activo ofrece deshacerlo ahí mismo' ($codMJ6 -match 'Abrir-Rec
 $linPend = @(Get-LineasFinalRestauracion @([pscustomobject]@{ Tipo = 'Monitor'; Ok = $false; Texto = 'x' }) $null $null)
 Comprobar 'con pendientes, Recovery dice que Boost ya se puede usar' (($linPend.Texto -join ' ') -match 'Ya puedes volver a usar Game Mode Boost')
 
+# ---------- 0.1.27) Iconos por casilla cuando cambia la separación ----------
+$tv = @([pscustomobject]@{ Nombre = 'Papelera'; X = 47; Y = 2 }, [pscustomobject]@{ Nombre = 'Steam'; X = 47; Y = 1114 }, [pscustomobject]@{ Nombre = 'EA'; X = 271; Y = 280 }, [pscustomobject]@{ Nombre = 'Brave'; X = 943; Y = 558 })
+$rejTv = Get-RejillaIconos $tv
+Comprobar 'rejilla medida en las posiciones (con columnas salteadas)' ($rejTv.X -eq 224 -and $rejTv.Y -eq 278) "$($rejTv.X)x$($rejTv.Y)"
+Comprobar 'iconos sueltos, sin rejilla: no se mide' ($null -eq (Get-RejillaIconos @([pscustomobject]@{ Nombre = 'a'; X = 10; Y = 10 }, [pscustomobject]@{ Nombre = 'b'; X = 23; Y = 41 })))
+Comprobar 'un solo icono: no se mide' ($null -eq (Get-RejillaIconos @($tv[0])))
+$actDup = @([pscustomobject]@{ Nombre = 'Papelera'; X = 35; Y = 2 }, [pscustomobject]@{ Nombre = 'Steam'; X = 35; Y = 1227 })
+$conv = @(Convertir-IconosPorCasilla $tv $rejTv ([pscustomobject]@{ X = 190; Y = 245 }) $actDup)
+Comprobar 'por casilla: misma columna y fila en la otra rejilla' ((($conv | ForEach-Object { "$($_.Nombre)=$($_.X),$($_.Y)" }) -join ';') -eq 'Papelera=35,2;Steam=35,982;EA=225,247;Brave=795,492') (($conv | ForEach-Object { "$($_.Nombre)=$($_.X),$($_.Y)" }) -join ';')
+Comprobar 'misma separación: posiciones tal cual' ((@(Convertir-IconosPorCasilla $tv $rejTv $rejTv $tv) | ForEach-Object { $_.X }) -join ',' -eq '47,47,271,943')
+Comprobar 'sin separación guardada (diarios viejos): tal cual' ((@(Convertir-IconosPorCasilla $tv $null ([pscustomobject]@{ X = 190; Y = 245 }) $actDup) | ForEach-Object { $_.Y }) -join ',' -eq '2,1114,280,558')
+$choque = @([pscustomobject]@{ Nombre = 'a'; X = 0; Y = 0 }, [pscustomobject]@{ Nombre = 'b'; X = 40; Y = 0 })
+Comprobar 'si dos caerían en la misma casilla: tal cual' ((@(Convertir-IconosPorCasilla $choque ([pscustomobject]@{ X = 200; Y = 200 }) ([pscustomobject]@{ X = 100; Y = 100 }) @()) | ForEach-Object { $_.X }) -join ',' -eq '0,40')
+$codPan7 = Get-Content (Join-Path $raiz 'app\Pantallas.ps1') -Raw
+Comprobar 'Boost guarda la separación y Recovery convierte por casilla' ($codPan7 -match 'Espaciado = \(Get-RejillaIconos \$lista\)' -and $codPan7 -match 'Convertir-IconosPorCasilla \$guardados \$Datos\.Espaciado')
+
 Remove-Item $datos -Recurse -Force -ErrorAction SilentlyContinue
 Write-Host ''
 Write-Host ("Resultado: {0} comprobaciones bien, {1} fallas" -f $Script:ok, $Script:mal) -ForegroundColor $(if ($Script:mal) { 'Red' } else { 'Green' })
