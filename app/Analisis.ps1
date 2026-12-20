@@ -144,6 +144,10 @@ function Leer-Calibracion {
 }
 function Guardar-Calibracion($C) { Guardar-Json (Get-RutaDatos 'calibracion.json') $C }
 
+function Partida-YaAprendida($Calibracion, [string]$Nombre) {
+    return ([bool]$Nombre -and $Calibracion -and $Calibracion.PSObject.Properties.Name -contains 'UltimaPartida' -and [string]$Calibracion.UltimaPartida -eq $Nombre)
+}
+
 function Ultima-Partida {
     $f = Get-ChildItem (Get-RutaDatos 'registros') -Filter 'partida-*.csv' -ErrorAction SilentlyContinue | Sort-Object LastWriteTime -Descending | Select-Object -First 1
     return $f

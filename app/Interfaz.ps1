@@ -300,6 +300,13 @@ function Mostrar-Ventana([string]$Titulo, [string[]]$Lineas, [int]$Segundos = 12
     Terminar-Ventana $v $Segundos 'aviso'
 }
 
+# Abre Game Mode Recovery de esta misma carpeta, sin ventana negra (0.1.26).
+function Abrir-Recovery {
+    $ps = Join-Path $env:SystemRoot 'System32\WindowsPowerShell\v1.0\powershell.exe'
+    $script = Join-Path $PSScriptRoot 'RestaurarPC.ps1'
+    Start-Process -FilePath $ps -ArgumentList @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-WindowStyle', 'Hidden', '-File', "`"$script`"")
+}
+
 function Preguntar([string]$Texto, [string]$Titulo = '', [switch]$ConCancelar) {
     if (-not $Titulo) { $Titulo = Get-NombreApp }
     # Devuelve 'Si', 'No' o 'Cancelar'. Sin ventanas (pruebas) responde 'No'.
@@ -362,7 +369,7 @@ function Get-LineasFinalRestauracion($Resultados, $Resumen, $Aprendizaje) {
     elseif ($fallos.Count -eq 0) { $res += [pscustomobject]@{ Texto = 'PC RESTAURADA: todo quedó como estaba antes de Game Mode Boost.'; Tipo = 'seccion' } }
     else {
         $res += [pscustomobject]@{ Texto = 'PC RESTAURADA CON PENDIENTES (en rojo arriba).'; Tipo = 'seccion' }
-        $res += [pscustomobject]@{ Texto = 'Vuelve a abrir "Game Mode Recovery" y acepta el permiso de administrador si lo pide.'; Tipo = 'aviso' }
+        $res += [pscustomobject]@{ Texto = 'Ya puedes volver a usar Game Mode Boost. Lo que quedó en rojo se intenta otra vez la próxima vez que abras "Game Mode Recovery" (acepta el permiso de administrador si lo pide).'; Tipo = 'aviso' }
     }
     if ($Resumen -and $Resumen.Segundos -gt 0) {
         $res += [pscustomobject]@{ Texto = ''; Tipo = 'vacio' }

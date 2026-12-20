@@ -1,5 +1,11 @@
 # Cambios
 
+## 0.1.26 (19 dic 2026) - Game Mode Recovery ya no deja Boost trabado
+- **Pantallas en "solo segunda pantalla":** si Boost dejó la imagen solo en la TV o el monitor, Recovery buscaba la pantalla de la laptop entre las encendidas, no la encontraba (estaba apagada, no desconectada) y nunca terminaba: los iconos tampoco volvían y Boost seguía diciendo que estaba activo. Ahora Recovery vuelve primero a la disposición que tenías (por ejemplo, Duplicar) y luego revisa. Si una pantalla falta de verdad, la imagen queda en la laptop.
+- **Boost nunca se queda trabado:** antes, si un paso de Recovery fallaba, Boost seguía "activo" y no había forma clara de salir. Ahora Recovery termina siempre: lo que no pudo deshacer queda anotado y se vuelve a intentar la próxima vez que abras Recovery, aunque Boost ya no esté activo. Mientras tanto puedes volver a usar Boost.
+- **Salida clara:** si abres Game Mode Boost y ya estaba activo (o se cortó a mitad), te pregunta si quieres deshacerlo ahí mismo con Game Mode Recovery.
+- **Cada partida se aprende una sola vez:** si abrías Recovery varias veces, la misma partida se volvía a sumar para ajustar temperaturas y límites. Ahora se cuenta una sola vez.
+
 ## 0.1.25 (18 dic 2026) - Pantalla que se desconecta, más apps de fondo y Enlace Móvil
 - **Si la TV o el monitor se desconecta en plena partida** (un apagón, la TV se apaga): cuando Boost dejó la imagen solo en la pantalla externa, mientras juegas revisa cada pocos segundos que siga ahí. Si desaparece, pasa la imagen a la pantalla de la laptop a su máxima frecuencia; si vuelve, deja otra vez la imagen solo en ella con la resolución y frecuencia que tenía. Un corte de un segundo no cuenta, y si la conexión va y viene, como mucho hace 6 cambios por partida. El menú de resolución del propio juego no se puede cambiar desde fuera mientras corre.
 - **Game Mode Recovery con una pantalla apagada:** si falta una pantalla que había al activar Boost, Recovery no toca las pantallas ni los iconos del escritorio (Windows los volvería a desordenar), deshace todo lo demás y te pide encenderla o conectarla y volver a abrir Recovery. Si Windows responde con error al devolver las pantallas, Recovery vuelve a mirar unos segundos después antes de darlo por fallido. Los pasos que fallan ahora quedan como error en el registro.

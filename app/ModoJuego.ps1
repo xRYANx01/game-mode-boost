@@ -31,6 +31,12 @@ if ($activo -and @($activo.Cambios).Count -gt 0 -and -not $Prueba) {
         default   { @("Game Mode Boost ya está activo desde las $hora (nivel $($activo.Nivel)).", '', 'Si quieres cambiar de nivel o algo falló, abre primero "Game Mode Recovery" y luego vuelve a activar Game Mode Boost.') }
     }
     if ($estadoAct -eq 'Cortada') { Escribir-Log "La activación de las $hora no terminó (Boost se cerró a mitad); hay que usar Game Mode Recovery" 'aviso' }
+    # 0.1.26: salida clara. Se ofrece deshacerlo ahí mismo en vez de solo pedir abrir Recovery.
+    if ($estadoAct -ne 'EnCurso' -and -not $SinVentana) {
+        $r = Preguntar ("$($lineasAct[0])`n`n¿Quieres deshacerlo ahora con Game Mode Recovery? Después podrás volver a activar Game Mode Boost.") 'Game Mode Boost'
+        if ($r -eq 'Si') { Abrir-Recovery }
+        exit
+    }
     Mostrar-Ventana 'Game Mode Boost' $lineasAct 12 -SinVentana:$SinVentana
     exit
 }

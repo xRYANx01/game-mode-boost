@@ -351,6 +351,15 @@ function Poner-ModoGuardado($P, $Guardado) {
     return 0
 }
 
+# 0.1.26: si la pantalla externa ya no está, que la imagen quede en la de la laptop.
+# Devuelve $true si la laptop queda mostrando imagen.
+function Dejar-ImagenVisible {
+    if (@(Leer-Pantallas | Where-Object { $_.Interna }).Count -gt 0) { return $true }
+    if (-not (Poner-Topologia 1)) { return $false }
+    Esperar 4000
+    return (@(Leer-Pantallas | Where-Object { $_.Interna }).Count -gt 0)
+}
+
 function Buscar-PantallaActiva([string]$Ruta, [switch]$CualquierExterna) {
     $act = @(Leer-Pantallas)
     $p = @($act | Where-Object { $_.Ruta -and $_.Ruta -eq $Ruta })

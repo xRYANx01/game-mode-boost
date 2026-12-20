@@ -497,13 +497,17 @@ function Restaurar-Todo {
     param([switch]$Prueba, [scriptblock]$AlTerminarPaso)
     if ($Prueba) { $Script:SoloPrueba = $true }
     $diario = Leer-Diario
+    $pendientes = @(Leer-Pendientes)
     $res = New-Object System.Collections.ArrayList
-    if (-not $diario) {
+    if (-not $diario -and $pendientes.Count -eq 0) {
         [void]$res.Add([pscustomobject]@{ Tipo = 'Nada'; Ok = $true; Texto = $Script:TextoNadaQueRecuperar })
         return @($res)
     }
-    $cambios = @(Como-Arreglo $diario.Cambios)
-    [array]::Reverse($cambios)
+    # Primero lo de esta sesión (en orden inverso) y después lo pendiente de antes (0.1.26)
+    $cambios = @(); if ($diario) { $cambios = @(Como-Arreglo $diario.Cambios); [array]::Reverse($cambios) }
+    $viejos = @($pendientes); [array]::Reverse($viejos)
+    $cambios = @($cambios) + @($viejos)
+    $fallidos = New-Object System.Collections.ArrayList
     $pantallaFaltante = $false
     foreach ($c in $cambios) {
         $ok = $true; $texto = $c.Tipo
@@ -600,12 +604,20 @@ function Restaurar-Todo {
                 'Pantalla' {
                     $texto = 'Pantallas y frecuencias'
                     if (-not $Prueba) {
-                        # 0.1.25: si falta una pantalla (TV apagada tras un apagón), no se toca nada:
-                        # el diario se guarda y se termina al volver a abrir Recovery con ella encendida.
+                        # 0.1.26: en "solo segunda pantalla" la de la laptop está apagada y no sale entre
+                        # las activas; antes se tomaba como que faltaba y Recovery nunca terminaba.
+                        # Primero se vuelve a la disposición de antes y luego se mira qué falta.
+                        $antesT = [int]$c.Datos.TopologiaAntes
                         $faltan = @(Get-PantallasFaltantes @(Como-Arreglo $c.Datos.Modos) @(Leer-Pantallas))
+                        if ($faltan.Count -gt 0 -and @(1, 2, 4, 8) -contains $antesT -and (Get-TopologiaActual) -ne $antesT) {
+                            [void](Poner-Topologia $antesT); Esperar 4000
+                            $faltan = @(Get-PantallasFaltantes @(Como-Arreglo $c.Datos.Modos) @(Leer-Pantallas))
+                        }
                         if ($faltan.Count -gt 0) {
+                            # De verdad falta (TV apagada): la imagen queda donde se vea y se termina luego.
                             $ok = $false; $pantallaFaltante = $true
-                            $texto = "Pantallas: no encuentro $($faltan -join ', '). Enciéndela o conéctala y vuelve a abrir Game Mode Recovery"
+                            $enLaptop = Dejar-ImagenVisible
+                            $texto = "Pantallas: no encuentro $($faltan -join ', ').$(if ($enLaptop) { ' La imagen queda en la laptop.' }) Cuando la enciendas, abre Game Mode Recovery y quedan como antes"
                         } else {
                             $ok = Restaurar-Pantalla $c.Datos
                             if (-not $ok) { $pantallaFaltante = $true; $texto = 'Pantallas: no se pudieron dejar como estaban (usa Win+P y vuelve a abrir Game Mode Recovery)' }
@@ -616,7 +628,7 @@ function Restaurar-Todo {
                     $texto = 'Posición de los iconos del escritorio'
                     if (-not $Prueba) {
                         # Con las pantallas distintas a como estaban, Windows los volvería a mover: se espera.
-                        if ($pantallaFaltante) { $ok = $false; $texto = 'Iconos del escritorio: se acomodan cuando las pantallas estén como antes (vuelve a abrir Game Mode Recovery)' }
+                        if ($pantallaFaltante) { $ok = $false; $texto = 'Iconos del escritorio: se acomodan cuando las pantallas estén como antes (abre Game Mode Recovery entonces)' }
                         else { $ok = Restaurar-IconosEscritorio $c.Datos }
                     }
                 }
@@ -636,15 +648,17 @@ function Restaurar-Todo {
                 }
             }
         } catch { $ok = $false; Escribir-Log "Restaurar $($c.Tipo): $($_.Exception.Message)" 'error' }
+        if (-not $ok) { [void]$fallidos.Add($c) }
         $paso = [pscustomobject]@{ Tipo = $c.Tipo; Ok = [bool]$ok; Texto = $texto }
         [void]$res.Add($paso)
         if ($AlTerminarPaso) { try { $null = & $AlTerminarPaso $paso } catch { } }
         Escribir-Log ("Restaurar {0}: {1}" -f $texto, $(if ($ok) { 'ok' } else { 'FALLÓ' })) $(if ($ok) { 'info' } else { 'error' })
     }
-    # Si algo falló se conserva el diario para reintentar; si no, se archiva.
-    $fallos = @($res | Where-Object { -not $_.Ok })
-    if ($fallos.Count -eq 0 -and -not $Prueba) { Cerrar-Diario }
-    elseif ($Prueba) { Cerrar-Diario }
+    # 0.1.26: el diario se cierra siempre; lo que falló queda en pendientes.json para el próximo
+    # Recovery. Antes el diario se conservaba y Boost se quedaba "activo" sin salida.
+    $f = @($fallidos); [array]::Reverse($f)
+    Guardar-Pendientes $f
+    if ($diario) { Cerrar-Diario }
     return @($res)
 }
 

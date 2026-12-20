@@ -145,6 +145,21 @@ function Anotar-Cambio($Diario, [string]$Tipo, $Datos) {
     Guardar-Json (Get-RutaDiario) $Diario
 }
 
+# 0.1.26: lo que Game Mode Recovery no pudo deshacer pasa a pendientes.json y el diario se
+# cierra igual, así Game Mode Boost no se queda trabado diciendo que sigue activo. El
+# próximo Recovery (con o sin Boost activo) vuelve a intentarlo, después de lo más nuevo.
+function Get-RutaPendientes { if ($Script:SoloPrueba) { return (Get-RutaDatos 'pendientes-prueba.json') }; return (Get-RutaDatos 'pendientes.json') }
+function Leer-Pendientes {
+    $p = Leer-Json (Get-RutaPendientes)
+    if (-not $p) { return @() }
+    return @(Como-Arreglo $p.Cambios)
+}
+function Guardar-Pendientes($Cambios) {
+    $l = @(Como-Arreglo $Cambios)
+    if ($l.Count -eq 0) { Remove-Item (Get-RutaPendientes) -Force -ErrorAction SilentlyContinue; return }
+    Guardar-Json (Get-RutaPendientes) ([pscustomobject]@{ Desde = (Get-Date).ToString('s'); Cambios = $l })
+}
+
 # ¿La activación anotada en el diario se cortó a mitad? (0.1.23; diarios anteriores no lo dicen)
 function Get-EstadoActivacion($Diario) {
     if (-not $Diario -or $Diario.PSObject.Properties.Name -notcontains 'Completo') { return 'Completa' }

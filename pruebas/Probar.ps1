@@ -1051,7 +1051,7 @@ Comprobar 'Adrenalin: también se cierra cncmd y no se reabre a mano' ($Script:P
 # ---------- 0.1.24) Recovery sin Boost activo ----------
 $codRP2 = Get-Content (Join-Path $raiz 'app\RestaurarPC.ps1') -Raw
 Comprobar 'Recovery sin Boost activo: dice "No hay nada que recuperar" desde el principio' ($Script:TextoNadaQueRecuperar -eq 'No hay nada que recuperar' -and $codRP2 -match 'else \{ \$Script:TextoNadaQueRecuperar \}')
-Comprobar 'Recovery sin Boost activo: no muestra "Deshaciendo los cambios"' ($codRP2 -match "if \(\`$diario\) \{\s*Poner-Estado \`$v 'Deshaciendo los cambios\.\.\.'")
+Comprobar 'Recovery sin Boost activo: no muestra "Deshaciendo los cambios"' ($codRP2 -match "if \(\`$diario -or \`$pendientes\.Count -gt 0\) \{\s*Poner-Estado \`$v 'Deshaciendo los cambios\.\.\.'")
 Comprobar 'Recovery sin Boost activo: mantiene Cerrar y el cierre automático' ($codRP2 -match 'Terminar-Ventana \$v')
 $linNada = @(Get-LineasFinalRestauracion @([pscustomobject]@{ Tipo = 'Nada'; Ok = $true; Texto = $Script:TextoNadaQueRecuperar }) $null $null)
 Comprobar 'Recovery sin Boost activo: una sola línea clara, sin "deshacer"' (@($linNada | Where-Object { $_.Texto }).Count -eq 1 -and ($linNada.Texto -join ' ') -notmatch 'deshacer')
@@ -1109,6 +1109,36 @@ Comprobar 'el registrador vigila la pantalla de juego y carga Pantallas.ps1' ($c
 Comprobar 'Boost guarda la pantalla de juego y Recovery la borra' ($codPan -match "Guardar-Json \(Get-RutaDatos 'pantalla-juego\.json'\)" -and $codPan -match "Remove-Item \(Get-RutaDatos 'pantalla-juego\.json'\)")
 Comprobar 'logros: a la tienda de Epic no se le baja prioridad ni memoria' (-not (Debe-BajarTienda 'EpicGamesLauncher') -and (Debe-BajarTienda 'steam') -and -not (Debe-BajarTienda ''))
 Comprobar 'el registrador usa esa regla' ($codReg3 -match 'Debe-BajarTienda \$propia')
+
+# ---------- 0.1.26) Recovery nunca deja Boost trabado; pantallas en "solo segunda pantalla" ----------
+$Script:SoloPrueba = $true
+Remove-Item (Get-RutaPendientes) -ErrorAction SilentlyContinue
+Guardar-Json (Get-RutaDiario) ([pscustomobject]@{ Inicio = (Get-Date).ToString('s'); Nivel = 2; Completo = $true; Cambios = @([pscustomobject]@{ Tipo = 'PruebaVacia'; Datos = $null }, [pscustomobject]@{ Tipo = 'Monitor'; Datos = [pscustomobject]@{ Abierto = $false } }) })
+$r126 = @(Restaurar-Todo)
+Comprobar 'Recovery con un paso fallido cierra el diario igual' (-not (Test-Path (Get-RutaDiario)))
+Comprobar 'el paso fallido queda en pendientes' ((@(Leer-Pendientes) | ForEach-Object { $_.Tipo }) -join ',' -eq 'Monitor')
+Comprobar 'el paso fallido se muestra en rojo' (@($r126 | Where-Object { -not $_.Ok }).Count -eq 1)
+$r126b = @(Restaurar-Todo)
+Comprobar 'sin Boost activo, Recovery reintenta lo pendiente' ($r126b.Count -eq 1 -and $r126b[0].Tipo -eq 'Monitor')
+Guardar-Json (Get-RutaDiario) ([pscustomobject]@{ Inicio = (Get-Date).ToString('s'); Nivel = 2; Completo = $true; Cambios = @([pscustomobject]@{ Tipo = 'PruebaNueva'; Datos = $null }) })
+$r126c = @(Restaurar-Todo)
+Comprobar 'primero lo de esta sesión y después lo pendiente de antes' ((($r126c | ForEach-Object { $_.Tipo }) -join ',') -eq 'PruebaNueva,Monitor')
+Guardar-Pendientes @([pscustomobject]@{ Tipo = 'PruebaVacia'; Datos = $null })
+$r126d = @(Restaurar-Todo)
+Comprobar 'cuando lo pendiente sale bien, se borra pendientes' (-not (Test-Path (Get-RutaPendientes)) -and $r126d[0].Ok)
+$rN = @(Restaurar-Todo)
+Comprobar 'sin diario ni pendientes: "No hay nada que recuperar"' ($rN.Count -eq 1 -and $rN[0].Tipo -eq 'Nada')
+$Script:SoloPrueba = $false
+$codAcc6 = Get-Content (Join-Path $raiz 'app\Acciones.ps1') -Raw
+$codRP6 = Get-Content (Join-Path $raiz 'app\RestaurarPC.ps1') -Raw
+$codMJ6 = Get-Content (Join-Path $raiz 'app\ModoJuego.ps1') -Raw
+Comprobar 'Recovery vuelve a la disposición de antes antes de buscar pantallas faltantes' ($codAcc6 -match 'Poner-Topologia \$antesT\); Esperar 4000' -and $codAcc6.IndexOf('Poner-Topologia $antesT') -lt $codAcc6.IndexOf('Dejar-ImagenVisible'))
+Comprobar 'si una pantalla falta de verdad, la imagen queda en la laptop' ($codAcc6 -match 'Dejar-ImagenVisible' -and (Get-Command Dejar-ImagenVisible -ErrorAction SilentlyContinue))
+Comprobar 'Recovery abre también solo con pendientes y pide permiso si hace falta' ($codRP6 -match 'Leer-Pendientes' -and $codRP6 -match '\$pendientes \| Where-Object' -and $codRP6 -match 'quedó pendiente')
+Comprobar 'cada partida se aprende una sola vez' ($codRP6 -match 'Partida-YaAprendida' -and (Partida-YaAprendida ([pscustomobject]@{ UltimaPartida = 'partida-1.csv' }) 'partida-1.csv') -and -not (Partida-YaAprendida ([pscustomobject]@{ UltimaPartida = 'partida-1.csv' }) 'partida-2.csv') -and -not (Partida-YaAprendida $null 'partida-1.csv'))
+Comprobar 'Boost activo ofrece deshacerlo ahí mismo' ($codMJ6 -match 'Abrir-Recovery' -and $codMJ6 -match 'Quieres deshacerlo ahora' -and (Get-Command Abrir-Recovery -ErrorAction SilentlyContinue))
+$linPend = @(Get-LineasFinalRestauracion @([pscustomobject]@{ Tipo = 'Monitor'; Ok = $false; Texto = 'x' }) $null $null)
+Comprobar 'con pendientes, Recovery dice que Boost ya se puede usar' (($linPend.Texto -join ' ') -match 'Ya puedes volver a usar Game Mode Boost')
 
 Remove-Item $datos -Recurse -Force -ErrorAction SilentlyContinue
 Write-Host ''
