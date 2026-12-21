@@ -1156,6 +1156,12 @@ Comprobar 'si dos caerían en la misma casilla: tal cual' ((@(Convertir-IconosPo
 $codPan7 = Get-Content (Join-Path $raiz 'app\Pantallas.ps1') -Raw
 Comprobar 'Boost guarda la separación y Recovery convierte por casilla' ($codPan7 -match 'Espaciado = \(Get-RejillaIconos \$lista\)' -and $codPan7 -match 'Convertir-IconosPorCasilla \$guardados \$Datos\.Espaciado')
 
+# ---------- 0.1.28) "Mostrar animaciones" queda encendida (avisos de logros de Epic) ----------
+$codAcc8 = Get-Content (Join-Path $raiz 'app\Acciones.ps1') -Raw
+$fnVis = [regex]::Match($codAcc8, '(?s)function Aplicar-Visual \{.*?\n\}').Value
+Comprobar 'Boost ya no apaga "Mostrar animaciones" (área de cliente)' ($fnVis -and $fnVis -notmatch 'PonerAreaCliente' -and $fnVis -match 'PonerAnimacion\(0\)')
+Comprobar 'Recovery la devuelve solo si un diario viejo la había apagado' ($codAcc8 -match "-contains 'AreaAntes'\) \{ \`$ok = \(\[ModoJuegoB\.Visual\]::PonerAreaCliente")
+
 Remove-Item $datos -Recurse -Force -ErrorAction SilentlyContinue
 Write-Host ''
 Write-Host ("Resultado: {0} comprobaciones bien, {1} fallas" -f $Script:ok, $Script:mal) -ForegroundColor $(if ($Script:mal) { 'Red' } else { 'Green' })

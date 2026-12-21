@@ -1,5 +1,8 @@
 # Cambios
 
+## 0.1.28 (21 dic 2026) - Avisos de logros de Epic visibles
+- **"Mostrar animaciones" de Windows ya no se apaga:** los avisos de logros de Epic se dibujan como una página web dentro del juego y, con esa opción apagada, se quedaban a medio aparecer (translúcidos, casi invisibles). Boost sigue apagando las transparencias y la animación de minimizar y maximizar, que son las que ahorran recursos. Si Recovery encuentra un diario de una versión anterior que sí la apagó, la deja como estaba.
+
 ## 0.1.27 (20 dic 2026) - Iconos del escritorio sin huecos
 - **Iconos por casilla:** Windows separa los iconos distinto según cómo uses las pantallas (por ejemplo, más separados con solo la TV que en Duplicar). Al pasar de una forma a otra, cada icono caía en la casilla más cercana y quedaban filas o columnas vacías. Ahora Boost guarda también la separación, y si Recovery encuentra otra, pone cada icono en la misma columna y fila en vez de en el mismo píxel. Si no puede saber la separación (iconos sueltos, sin rejilla), los deja como antes.
 

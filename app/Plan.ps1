@@ -182,7 +182,7 @@ function New-PlanOptimizacion {
         Texto = 'Activar el modo de juego de Windows, pausar las notificaciones y apagar la grabación en segundo plano'; Parametros = $null })
     if ($Nivel -ge 2) {
         [void]$acciones.Add([pscustomobject]@{ Id = 'Visual'; Admin = $false
-            Texto = 'Apagar transparencias y animaciones de Windows mientras juegas'; Parametros = $null })
+            Texto = 'Apagar transparencias y la animación de minimizar y maximizar mientras juegas'; Parametros = $null })
     }
 
     # Pantalla donde se juega (salida de video)

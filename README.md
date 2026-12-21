@@ -3,7 +3,7 @@
 **Game Mode Boost** deja una PC con Windows lista para jugar con **un clic** y la devuelve a como estaba con **otro clic**.
 Analiza los componentes del equipo donde corre y adapta sus ajustes a ese equipo: no hace falta configurar nada.
 
-> Versión de prueba 0.1.27. Si algo falla, usa **Game Mode Settings > Registro > Enviar registro** y abre un reporte aquí en GitHub.
+> Versión de prueba 0.1.28. Si algo falla, usa **Game Mode Settings > Registro > Enviar registro** y abre un reporte aquí en GitHub.
 
 ## Qué trae
 

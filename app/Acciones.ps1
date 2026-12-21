@@ -165,16 +165,17 @@ function Aplicar-AjustesWindows {
 }
 function Aplicar-AppsSegundoPlano { param($Accion, $Diario, $Perfil, [switch]$Prueba) Aplicar-Registro $Script:Registro.AppsSegundoPlano $Diario 'AppsSegundoPlano' -Prueba:$Prueba }
 
-# Transparencias y animaciones de Windows apagadas (menos trabajo para la gráfica y el escritorio).
+# Transparencias y animación de minimizar/maximizar apagadas (menos trabajo para el escritorio).
+# 0.1.28: "Mostrar animaciones" (área de cliente) ya no se apaga: los avisos de logros de Epic
+# (una página web dentro del juego) la toman como "reducir movimiento" y se quedaban translúcidos.
 function Aplicar-Visual {
     param($Accion, $Diario, $Perfil, [switch]$Prueba)
     [void](Aplicar-Registro $Script:Registro.Visual $Diario 'Visual' -Prueba:$Prueba)
-    if ($Prueba) { Anotar-Cambio $Diario 'Animaciones' ([pscustomobject]@{ Antes = 1; AreaAntes = $true }); return $true }
+    if ($Prueba) { Anotar-Cambio $Diario 'Animaciones' ([pscustomobject]@{ Antes = 1 }); return $true }
     if (-not (Cargar-Visual)) { return $false }
-    $antes = [ModoJuegoB.Visual]::LeerAnimacion(); $area = [ModoJuegoB.Visual]::LeerAreaCliente()
-    Anotar-Cambio $Diario 'Animaciones' ([pscustomobject]@{ Antes = $antes; AreaAntes = $area })
-    $ok1 = [ModoJuegoB.Visual]::PonerAnimacion(0); $ok2 = [ModoJuegoB.Visual]::PonerAreaCliente($false)
-    return ($ok1 -and $ok2)
+    $antes = [ModoJuegoB.Visual]::LeerAnimacion()
+    Anotar-Cambio $Diario 'Animaciones' ([pscustomobject]@{ Antes = $antes })
+    return [ModoJuegoB.Visual]::PonerAnimacion(0)
 }
 
 # Que Windows no "duerma" los puertos USB para ahorrar energía (cortes del mando o los auriculares).
@@ -540,7 +541,8 @@ function Restaurar-Todo {
                     $texto = 'Animaciones de Windows'
                     if (-not $Prueba -and (Cargar-Visual)) {
                         $ok = [ModoJuegoB.Visual]::PonerAnimacion([int]$c.Datos.Antes)
-                        $ok = ([ModoJuegoB.Visual]::PonerAreaCliente([bool]$c.Datos.AreaAntes)) -and $ok
+                        # Diarios anteriores a la 0.1.28 también apagaban "Mostrar animaciones"
+                        if ($c.Datos.PSObject.Properties.Name -contains 'AreaAntes') { $ok = ([ModoJuegoB.Visual]::PonerAreaCliente([bool]$c.Datos.AreaAntes)) -and $ok }
                     }
                 }
                 'SuspensionUSB' {
