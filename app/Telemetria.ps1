@@ -256,9 +256,15 @@ function Get-TiendaDelJuego([string]$Ruta, [string[]]$CarpetasEpic) {
     return $null
 }
 
-# ¿Se le baja la prioridad y la memoria a la tienda del propio juego? (0.1.25) A la de Epic
-# no: su superposición muestra los logros y se prueba si así vuelven a salir. Steam sí.
-function Debe-BajarTienda([string]$Tienda) { return ([bool]$Tienda -and $Tienda -ne 'EpicGamesLauncher') }
+# 0.1.29: el ayudante web de Steam dibuja sus avisos dentro del juego. Boost lo baja de prioridad al
+# activarse (todavía no sabe qué juego vendrá); si el juego es de Steam, se le devuelve la normal.
+function Devolver-PrioridadAyudantes([string]$Nombre) {
+    $n = 0
+    foreach ($p in @(Get-Process -Name $Nombre -ErrorAction SilentlyContinue)) {
+        try { if ([string]$p.PriorityClass -in 'BelowNormal', 'Idle') { $p.PriorityClass = 'Normal'; $n++ } } catch { }
+    }
+    if ($n -gt 0) { Escribir-Log "[juego] $Nombre vuelve a prioridad normal ($n proceso(s)) para los avisos de logros" }
+}
 
 # Tienda que sobra: la otra de las dos (Steam o Epic). Nunca la del propio juego, que se
 # queda abierta con menos consumo, ni la de otro juego que también esté abierto.

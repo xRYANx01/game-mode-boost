@@ -73,27 +73,12 @@ function Ayudar-AlJuego($Juego) {
     if ($ajustes.CerrarTienda) {
         $carpetasEpic = @(Como-Arreglo $ajustes.CarpetasEpic)
         $otras = @($Script:AppsConFPS | ForEach-Object { [string]$_.Ruta } | Where-Object { $_ -ne $Juego.Ruta })
-        # La tienda del juego se queda abierta (el juego puede necesitarla), pero con menos consumo.
+        # La tienda del juego se queda abierta y sin tocar (0.1.29): sus avisos de logros dentro del
+        # juego (Steam, Epic y otros) los dibuja ella, y con poca prioridad o memoria salían a medias.
         $propia = Get-TiendaDelJuego $Juego.Ruta $carpetasEpic
-        if ($propia -and -not (Debe-BajarTienda $propia)) {
-            Escribir-Log "[juego] $nombre es de $propia`: se deja con su prioridad y memoria normales (prueba de logros de Epic)"
-        }
-        elseif ($propia) {
-            $suyos = @(Get-Process -Name $propia -ErrorAction SilentlyContinue)
-            if ($suyos.Count -gt 0) {
-                if (-not ('ModoJuegoB.Recorte' -as [type])) { [void](Cargar-Nativo) }
-                if (-not ('ModoJuegoB.Recorte' -as [type])) { try { Add-Type -Namespace ModoJuegoB -Name Recorte -MemberDefinition $Script:CodigoRecorte -ErrorAction Stop } catch { } }
-                $bajados = @()
-                foreach ($p in $suyos) {
-                    try {
-                        $antes = [string]$p.PriorityClass
-                        if ($antes -eq 'Normal' -or $antes -eq 'AboveNormal' -or $antes -eq 'High') { $p.PriorityClass = 'BelowNormal'; $bajados += [pscustomobject]@{ Id = $p.Id; Nombre = $propia; Antes = $antes } }
-                    } catch { }
-                    try { [void][ModoJuegoB.Recorte]::EmptyWorkingSet($p.Handle) } catch { }
-                }
-                if ($bajados.Count -gt 0) { $d | Add-Member -Force NoteProperty Prioridades (@(Como-Arreglo $d.Prioridades) + $bajados); Guardar-Json $cambiosJuego $d }
-                Escribir-Log "[juego] $nombre es de $propia`: se queda abierto con prioridad baja y menos memoria"
-            }
+        if ($propia) {
+            Escribir-Log "[juego] $nombre es de $propia`: se deja con su prioridad y memoria normales (avisos de logros)"
+            if ($propia -eq 'steam') { Devolver-PrioridadAyudantes 'steamwebhelper' }
         }
     }
 }

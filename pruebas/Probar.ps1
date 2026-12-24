@@ -986,7 +986,7 @@ Comprobar 'tienda del juego: carpeta parecida no cuenta' ($null -eq (Get-TiendaD
 Comprobar 'Epic en carpeta elegida cierra Steam' ((Get-TiendaSobrante 'E:\Juegos\Fortnite\f.exe' @() @('E:\Juegos\Fortnite')) -eq 'steam')
 Comprobar 'dos juegos, uno de cada tienda: no se cierra ninguna' ($null -eq (Get-TiendaSobrante 'E:\Juegos\Fortnite\f.exe' @('C:\Steam\steamapps\common\PBZ\pbz.exe') @('E:\Juegos\Fortnite')))
 $codReg = Get-Content (Join-Path $raiz 'app\Registrador.ps1') -Raw
-Comprobar 'el lanzador del juego se queda con prioridad baja y menos memoria' ($codReg -match "PriorityClass = 'BelowNormal'" -and $codReg -match 'EmptyWorkingSet' -and $codReg -match 'Get-TiendaDelJuego')
+Comprobar 'el registrador reconoce la tienda del juego' ($codReg -match 'Get-TiendaDelJuego')
 $codAcc = Get-Content (Join-Path $raiz 'app\Acciones.ps1') -Raw
 Comprobar 'Game Mode Recovery devuelve la prioridad del lanzador' ($codAcc -match '\$d\.Prioridades')
 Comprobar 'el registrador recibe las carpetas de Epic' ($codAcc -match 'CarpetasEpic')
@@ -1107,8 +1107,8 @@ $codReg3 = Get-Content (Join-Path $raiz 'app\Registrador.ps1') -Raw
 $codPan = Get-Content (Join-Path $raiz 'app\Pantallas.ps1') -Raw
 Comprobar 'el registrador vigila la pantalla de juego y carga Pantallas.ps1' ($codReg3 -match "Pantallas\.ps1" -and $codReg3 -match 'Revisar-PantallaJuego' -and $codReg3 -match 'Poner-Topologia 8' -and $codReg3 -match 'Poner-Topologia 1')
 Comprobar 'Boost guarda la pantalla de juego y Recovery la borra' ($codPan -match "Guardar-Json \(Get-RutaDatos 'pantalla-juego\.json'\)" -and $codPan -match "Remove-Item \(Get-RutaDatos 'pantalla-juego\.json'\)")
-Comprobar 'logros: a la tienda de Epic no se le baja prioridad ni memoria' (-not (Debe-BajarTienda 'EpicGamesLauncher') -and (Debe-BajarTienda 'steam') -and -not (Debe-BajarTienda ''))
-Comprobar 'el registrador usa esa regla' ($codReg3 -match 'Debe-BajarTienda \$propia')
+Comprobar 'logros (0.1.29): a la tienda del juego no se le baja prioridad ni memoria, sea cual sea' ($codReg3 -notmatch "PriorityClass = 'BelowNormal'" -and $codReg3 -notmatch 'EmptyWorkingSet' -and $codReg3 -match 'se deja con su prioridad y memoria normales')
+Comprobar 'logros (0.1.29): con un juego de Steam, su ayudante web vuelve a prioridad normal' ($codReg3 -match "Devolver-PrioridadAyudantes 'steamwebhelper'" -and (Get-Command Devolver-PrioridadAyudantes -ErrorAction SilentlyContinue))
 
 # ---------- 0.1.26) Recovery nunca deja Boost trabado; pantallas en "solo segunda pantalla" ----------
 $Script:SoloPrueba = $true

@@ -1,5 +1,9 @@
 # Cambios
 
+## 0.1.29 (24 dic 2026) - Avisos de logros visibles en todas las tiendas
+- **La tienda del juego ya no se toca:** antes, si el juego era de Steam u otra tienda que no fuera Epic, Boost le bajaba la prioridad y le vaciaba la memoria a esa tienda mientras jugabas. Sus avisos de logros dentro del juego los dibuja ella, y así salían a medias o casi invisibles. Ahora la tienda del juego, sea cual sea, se queda con su prioridad y memoria normales (lo mismo que ya se hacía con Epic). Las otras tiendas abiertas se siguen cerrando.
+- **Steam:** si el juego es de Steam, su ayudante web (el que dibuja la superposición) vuelve a prioridad normal en cuanto Boost detecta el juego.
+
 ## 0.1.28 (21 dic 2026) - Avisos de logros de Epic visibles
 - **"Mostrar animaciones" de Windows ya no se apaga:** los avisos de logros de Epic se dibujan como una página web dentro del juego y, con esa opción apagada, se quedaban a medio aparecer (translúcidos, casi invisibles). Boost sigue apagando las transparencias y la animación de minimizar y maximizar, que son las que ahorran recursos. Si Recovery encuentra un diario de una versión anterior que sí la apagó, la deja como estaba.
 
