@@ -19,7 +19,7 @@ $Script:ProgramasACerrar = @(
     'OneDrive','ms-teams','Teams','Skype','Zoom','PhoneExperienceHost','Widgets','WidgetService',
     'Copilot','Cortana','AdobeCollabSync','CCXProcess','Creative Cloud','AdobeOP',
     'utweb','qbittorrent','AMDNoiseSuppression',
-    'CalculatorApp','SystemSettings','Photos','PhotosApp','Taskmgr','GameBar',
+    'CalculatorApp','SystemSettings','Photos','PhotosApp','Taskmgr',
     'WidgetBoard','MicrosoftStartFeedProvider','CrossDeviceResume','AppActions','XboxPcAppFT','OneDrive.Sync.Service',
     'NitroSense','QuickPanel','QuickPanelOSD','ReflectUI','ReflectMonitor','nearby_share',
     'Dropbox','GoogleDriveFS','iCloudDrive','iCloudServices','ArmouryCrate','LenovoVantage',
@@ -55,7 +55,7 @@ $Script:ProgramasRecortar = @('SearchHost','StartMenuExperienceHost','TextInputH
 # Los abre Windows o su programa principal cuando hacen falta: se cierran pero no se reabren
 $Script:NoReabrir = @(
     'Widgets','WidgetService','Copilot','Cortana','PhoneExperienceHost','CCXProcess','AdobeCollabSync',
-    'SearchHost','CalculatorApp','SystemSettings','Photos','PhotosApp','Taskmgr','GameBar','mspaint','SnippingTool',
+    'SearchHost','CalculatorApp','SystemSettings','Photos','PhotosApp','Taskmgr','mspaint','SnippingTool',
     'WINWORD','EXCEL','POWERPNT','olk','OUTLOOK','Acrobat','AcroRd32',
     'WidgetBoard','MicrosoftStartFeedProvider','CrossDeviceResume','AppActions','XboxPcAppFT',
     'AMDRSServ','AMDRSSrcExt','cncmd','ReflectMonitor','QuickPanelOSD',
@@ -71,6 +71,8 @@ $Script:NoCerrar = @(
     'upc','UbisoftConnect','GalaxyClient','MinecraftLauncher','XboxPcApp','RockstarService',
     'Discord','obs64','MSIAfterburner','RTSS','RTSSHooksLoader64','RTSSHooksLoader','EncoderServer','EncoderServer64',
     'NVIDIA app','NVIDIA Overlay','NVIDIA Share',
+    # 0.1.30: superposiciones que dibujan los avisos de logros (Xbox, Steam, EA, Ubisoft)
+    'GameBar','GameBarFTServer','GameOverlayUI','IGOProxy64','IGOProxy','UplayWebCore',
     'powershell','pwsh','cmd','conhost','WindowsTerminal','OpenConsole','explorer'
 )
 # Lanzadores y gestores de mods: Game Mode Boost nunca los cierra (pueden estar

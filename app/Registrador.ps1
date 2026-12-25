@@ -139,6 +139,7 @@ function Devolver-Foco([int]$PidJuego) {
 # Guardar solo las últimas 20 partidas
 Get-ChildItem (Get-RutaDatos 'registros') -Filter 'partida-*.csv' | Sort-Object LastWriteTime -Descending | Select-Object -Skip 20 | Remove-Item -Force
 
+$supVistas = @{}; $cuentaSup = 4
 while (-not (Test-Path $alto)) {
     $m = Leer-Muestra $smi
     $m | Add-Member -Force NoteProperty Freno $(if ($freno.Disparado) { 'si' } else { '' })
@@ -150,6 +151,7 @@ while (-not (Test-Path $alto)) {
         $j = $Script:UltimoJuego
         $rutaJ = if ($j) { $j.Ruta } else { '' }
         if (Paso-Vigilante $vigilante $rutaJ) { try { Ayudar-AlJuego $j } catch { Escribir-Log "[juego] no se pudo ayudar al juego: $($_.Exception.Message)" 'aviso' } }
+        if ($j) { $cuentaSup++; if ($cuentaSup -ge 5) { $cuentaSup = 0; try { Subir-Superposiciones $supVistas } catch { } } }
         if (Paso-Vigilante $vigilanteTienda $rutaJ 45) { try { Cerrar-TiendaSobrante $j } catch { Escribir-Log "[juego] no se pudo cerrar la tienda: $($_.Exception.Message)" 'aviso' } }
     }
     if ($pantJuego -and $pantJuego.SoloExterna -and $pantJuego.Ruta) {
@@ -182,5 +184,6 @@ while (-not (Test-Path $alto)) {
     if (((Get-Date) - $inicio).TotalHours -gt 6) { break }
     Start-Sleep -Milliseconds 1000
 }
+try { Devolver-Superposiciones } catch { }
 Remove-Item $alto -Force -ErrorAction SilentlyContinue
 Escribir-Log ("Registrador detenido; archivo {0}; límite de la gráfica repuesto {1} vez/veces" -f [IO.Path]::GetFileName($csv), $guardia.Repuestos)

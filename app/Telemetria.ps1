@@ -258,6 +258,38 @@ function Get-TiendaDelJuego([string]$Ruta, [string[]]$CarpetasEpic) {
 
 # 0.1.29: el ayudante web de Steam dibuja sus avisos dentro del juego. Boost lo baja de prioridad al
 # activarse (todavía no sabe qué juego vendrá); si el juego es de Steam, se le devuelve la normal.
+# Superposiciones de las tiendas (0.1.30): son procesos aparte que dibujan los avisos de logros
+# encima del juego. El juego va con prioridad alta; si su superposición se queda en normal y el
+# juego usa mucho la CPU, el aviso se dibuja a medias (casi transparente). Mientras juegas
+# suben a la misma prioridad que el juego y al terminar vuelven a normal.
+$Script:Superposiciones = @(
+    'EOSOverlayRenderer-Win64-Shipping', 'EOSOverlayRenderer',   # Epic
+    'GameOverlayUI',                                             # Steam
+    'IGOProxy64', 'IGOProxy',                                    # EA app
+    'UplayWebCore',                                              # Ubisoft Connect
+    'GameBar', 'GameBarFTServer'                                 # Xbox (Game Pass y Microsoft Store)
+)
+function Subir-Superposiciones([hashtable]$Vistos) {
+    foreach ($n in $Script:Superposiciones) {
+        foreach ($p in @(Get-Process -Name $n -ErrorAction SilentlyContinue)) {
+            if ($Vistos -and $Vistos.ContainsKey($p.Id)) { continue }
+            try {
+                if ([string]$p.PriorityClass -ne 'High') { $p.PriorityClass = 'High'; Escribir-Log "[juego] superposición $n con la misma prioridad que el juego (avisos de logros)" }
+                if ($Vistos) { $Vistos[$p.Id] = $n }
+            } catch { }
+        }
+    }
+}
+function Devolver-Superposiciones {
+    $n = 0
+    foreach ($nombre in $Script:Superposiciones) {
+        foreach ($p in @(Get-Process -Name $nombre -ErrorAction SilentlyContinue)) {
+            try { if ([string]$p.PriorityClass -eq 'High') { $p.PriorityClass = 'Normal'; $n++ } } catch { }
+        }
+    }
+    if ($n -gt 0) { Escribir-Log "Superposiciones de las tiendas de vuelta a prioridad normal ($n proceso(s))" }
+}
+
 function Devolver-PrioridadAyudantes([string]$Nombre) {
     $n = 0
     foreach ($p in @(Get-Process -Name $Nombre -ErrorAction SilentlyContinue)) {

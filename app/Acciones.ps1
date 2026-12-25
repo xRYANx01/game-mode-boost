@@ -497,6 +497,8 @@ function Aplicar-Registrador {
 function Restaurar-Todo {
     param([switch]$Prueba, [scriptblock]$AlTerminarPaso)
     if ($Prueba) { $Script:SoloPrueba = $true }
+    # Superposiciones de las tiendas a prioridad normal, por si el registrador no pudo (0.1.30)
+    if (-not $Prueba -and (Get-Command Devolver-Superposiciones -ErrorAction SilentlyContinue)) { try { Devolver-Superposiciones } catch { } }
     $diario = Leer-Diario
     $pendientes = @(Leer-Pendientes)
     $res = New-Object System.Collections.ArrayList

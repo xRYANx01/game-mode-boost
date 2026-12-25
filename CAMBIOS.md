@@ -1,5 +1,9 @@
 # Cambios
 
+## 0.1.30 (25 dic 2026) - Superposiciones de logros en todas las tiendas
+- **Superposición con la misma prioridad que el juego:** los avisos de logros los dibuja un programa aparte de cada tienda (la superposición de Epic, la de Steam, la de EA, la de Ubisoft y la Xbox Game Bar). El juego va con prioridad alta y su superposición se quedaba en normal, así que con un juego que exige mucho al procesador el aviso podía salir a medias o casi transparente. Ahora, mientras juegas, la superposición sube a la misma prioridad que el juego, y vuelve a normal al terminar o con Game Mode Recovery.
+- **Xbox Game Bar ya no se cierra:** es la que muestra los logros de los juegos de Game Pass y de la Microsoft Store.
+
 ## 0.1.29 (24 dic 2026) - Avisos de logros visibles en todas las tiendas
 - **La tienda del juego ya no se toca:** antes, si el juego era de Steam u otra tienda que no fuera Epic, Boost le bajaba la prioridad y le vaciaba la memoria a esa tienda mientras jugabas. Sus avisos de logros dentro del juego los dibuja ella, y así salían a medias o casi invisibles. Ahora la tienda del juego, sea cual sea, se queda con su prioridad y memoria normales (lo mismo que ya se hacía con Epic). Las otras tiendas abiertas se siguen cerrando.
 - **Steam:** si el juego es de Steam, su ayudante web (el que dibuja la superposición) vuelve a prioridad normal en cuanto Boost detecta el juego.

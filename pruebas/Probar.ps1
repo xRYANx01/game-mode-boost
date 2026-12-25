@@ -1109,6 +1109,12 @@ Comprobar 'el registrador vigila la pantalla de juego y carga Pantallas.ps1' ($c
 Comprobar 'Boost guarda la pantalla de juego y Recovery la borra' ($codPan -match "Guardar-Json \(Get-RutaDatos 'pantalla-juego\.json'\)" -and $codPan -match "Remove-Item \(Get-RutaDatos 'pantalla-juego\.json'\)")
 Comprobar 'logros (0.1.29): a la tienda del juego no se le baja prioridad ni memoria, sea cual sea' ($codReg3 -notmatch "PriorityClass = 'BelowNormal'" -and $codReg3 -notmatch 'EmptyWorkingSet' -and $codReg3 -match 'se deja con su prioridad y memoria normales')
 Comprobar 'logros (0.1.29): con un juego de Steam, su ayudante web vuelve a prioridad normal' ($codReg3 -match "Devolver-PrioridadAyudantes 'steamwebhelper'" -and (Get-Command Devolver-PrioridadAyudantes -ErrorAction SilentlyContinue))
+$codCie30 = Get-Content (Join-Path $raiz 'app\Cierre.ps1') -Raw
+$codAcc30 = Get-Content (Join-Path $raiz 'app\Acciones.ps1') -Raw
+Comprobar 'logros (0.1.30): las superposiciones de Epic, Steam, EA, Ubisoft y Xbox están en la lista' (@('EOSOverlayRenderer-Win64-Shipping','GameOverlayUI','IGOProxy64','UplayWebCore','GameBar' | Where-Object { $Script:Superposiciones -notcontains $_ }).Count -eq 0)
+Comprobar 'logros (0.1.30): ninguna superposición se cierra ni baja de prioridad' (@($Script:Superposiciones | Where-Object { $Script:ProgramasACerrar -contains $_ -or $Script:PrioridadBaja -contains $_ -or $Script:NoCerrar -notcontains $_ -and $_ -notmatch '^EOS' }).Count -eq 0 -and (Get-ListaACerrar $null @()) -notcontains 'GameBar')
+Comprobar 'logros (0.1.30): el registrador sube la superposición mientras juegas y la devuelve al terminar' ($codReg3 -match 'Subir-Superposiciones \$supVistas' -and $codReg3 -match 'Devolver-Superposiciones' -and (Get-Command Subir-Superposiciones -ErrorAction SilentlyContinue))
+Comprobar 'logros (0.1.30): Recovery devuelve las superposiciones a normal aunque el registrador no lo hiciera' ($codAcc30 -match 'Devolver-Superposiciones')
 
 # ---------- 0.1.26) Recovery nunca deja Boost trabado; pantallas en "solo segunda pantalla" ----------
 $Script:SoloPrueba = $true
