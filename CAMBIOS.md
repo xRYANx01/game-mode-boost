@@ -1,5 +1,10 @@
 # Cambios
 
+## 0.1.31 (27 dic 2026) - Ventanas que saltan durante la partida
+- **Quick Share de Google:** se abrió solo a mitad de una partida de Fortnite y, dos segundos después, el juego perdió la pantalla completa. Boost lo buscaba con otro nombre; ahora lo cierra al activarse.
+- **Si salta durante la partida:** Quick Share, Enlace Móvil y Reanudar en otro dispositivo se cierran si se abren con un juego en marcha. Windows los vuelve a abrir cuando hacen falta.
+- **30 FPS en el menú de Fortnite:** no es de Boost. Es el ahorro de energía del propio Fortnite cuando no tocas nada en el menú; se quita en cuanto pulsas una tecla o haces Alt+Tab.
+
 ## 0.1.30 (25 dic 2026) - Superposiciones de logros en todas las tiendas
 - **Superposición con la misma prioridad que el juego:** los avisos de logros los dibuja un programa aparte de cada tienda (la superposición de Epic, la de Steam, la de EA, la de Ubisoft y la Xbox Game Bar). El juego va con prioridad alta y su superposición se quedaba en normal, así que con un juego que exige mucho al procesador el aviso podía salir a medias o casi transparente. Ahora, mientras juegas, la superposición sube a la misma prioridad que el juego, y vuelve a normal al terminar o con Game Mode Recovery.
 - **Xbox Game Bar ya no se cierra:** es la que muestra los logros de los juegos de Game Pass y de la Microsoft Store.

@@ -1115,6 +1115,9 @@ Comprobar 'logros (0.1.30): las superposiciones de Epic, Steam, EA, Ubisoft y Xb
 Comprobar 'logros (0.1.30): ninguna superposición se cierra ni baja de prioridad' (@($Script:Superposiciones | Where-Object { $Script:ProgramasACerrar -contains $_ -or $Script:PrioridadBaja -contains $_ -or $Script:NoCerrar -notcontains $_ -and $_ -notmatch '^EOS' }).Count -eq 0 -and (Get-ListaACerrar $null @()) -notcontains 'GameBar')
 Comprobar 'logros (0.1.30): el registrador sube la superposición mientras juegas y la devuelve al terminar' ($codReg3 -match 'Subir-Superposiciones \$supVistas' -and $codReg3 -match 'Devolver-Superposiciones' -and (Get-Command Subir-Superposiciones -ErrorAction SilentlyContinue))
 Comprobar 'logros (0.1.30): Recovery devuelve las superposiciones a normal aunque el registrador no lo hiciera' ($codAcc30 -match 'Devolver-Superposiciones')
+Comprobar 'ventana (0.1.31): Quick Share se cierra al activar y no se reabre' ($Script:ProgramasACerrar -contains 'NearbyShare' -and $Script:NoReabrir -contains 'NearbyShare')
+Comprobar 'ventana (0.1.31): el registrador cierra las ventanas que saltan durante la partida' ($codReg3 -match 'Cerrar-Emergentes \$emerVistos \$inicio' -and (Get-Command Cerrar-Emergentes -ErrorAction SilentlyContinue) -and $Script:EmergentesDuranteJuego -contains 'NearbyShare')
+Comprobar 'ventana (0.1.31): nada de lo que se cierra durante la partida es del juego, de una tienda o una superposición' (@($Script:EmergentesDuranteJuego | Where-Object { $Script:NoCerrar -contains $_ -or $Script:Superposiciones -contains $_ }).Count -eq 0)
 
 # ---------- 0.1.26) Recovery nunca deja Boost trabado; pantallas en "solo segunda pantalla" ----------
 $Script:SoloPrueba = $true

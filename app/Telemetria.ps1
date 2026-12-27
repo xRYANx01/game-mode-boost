@@ -290,6 +290,23 @@ function Devolver-Superposiciones {
     if ($n -gt 0) { Escribir-Log "Superposiciones de las tiendas de vuelta a prioridad normal ($n proceso(s))" }
 }
 
+# Ventanas que saltan solas mientras juegas (0.1.31): Quick Share de Google se abrió a mitad de
+# una partida de Fortnite justo antes de que el juego perdiera la pantalla completa. Estos
+# programas los vuelve a abrir Windows o su servicio cuando hacen falta, así que si aparecen
+# con un juego en marcha se cierran (sin forzar nada más) y no hace falta reabrirlos.
+$Script:EmergentesDuranteJuego = @('NearbyShare', 'nearby_share', 'PhoneExperienceHost', 'CrossDeviceResume')
+function Cerrar-Emergentes([hashtable]$Vistos, [datetime]$Desde) {
+    foreach ($n in $Script:EmergentesDuranteJuego) {
+        foreach ($p in @(Get-Process -Name $n -ErrorAction SilentlyContinue)) {
+            if ($Vistos -and $Vistos.ContainsKey($p.Id)) { continue }
+            if ($Vistos) { $Vistos[$p.Id] = $n }
+            $inicio = $null; try { $inicio = $p.StartTime } catch { }
+            if ($inicio -and $inicio -lt $Desde) { continue }
+            try { Stop-Process -Id $p.Id -Force -ErrorAction Stop; Escribir-Log "[juego] $n se abrió durante la partida y se cerró (puede sacar al juego de pantalla completa)" } catch { }
+        }
+    }
+}
+
 function Devolver-PrioridadAyudantes([string]$Nombre) {
     $n = 0
     foreach ($p in @(Get-Process -Name $Nombre -ErrorAction SilentlyContinue)) {

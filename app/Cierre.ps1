@@ -21,7 +21,7 @@ $Script:ProgramasACerrar = @(
     'utweb','qbittorrent','AMDNoiseSuppression',
     'CalculatorApp','SystemSettings','Photos','PhotosApp','Taskmgr',
     'WidgetBoard','MicrosoftStartFeedProvider','CrossDeviceResume','AppActions','XboxPcAppFT','OneDrive.Sync.Service',
-    'NitroSense','QuickPanel','QuickPanelOSD','ReflectUI','ReflectMonitor','nearby_share',
+    'NitroSense','QuickPanel','QuickPanelOSD','ReflectUI','ReflectMonitor','nearby_share','NearbyShare',
     'Dropbox','GoogleDriveFS','iCloudDrive','iCloudServices','ArmouryCrate','LenovoVantage',
     # 0.1.21: actualizadores y fondos de pantalla animados (no hacen falta para jugar)
     'GoogleUpdate','MicrosoftEdgeUpdate','AdobeARM','jusched','CCleaner64','CCleanerBrowser',
@@ -58,7 +58,7 @@ $Script:NoReabrir = @(
     'SearchHost','CalculatorApp','SystemSettings','Photos','PhotosApp','Taskmgr','mspaint','SnippingTool',
     'WINWORD','EXCEL','POWERPNT','olk','OUTLOOK','Acrobat','AcroRd32',
     'WidgetBoard','MicrosoftStartFeedProvider','CrossDeviceResume','AppActions','XboxPcAppFT',
-    'AMDRSServ','AMDRSSrcExt','cncmd','ReflectMonitor','QuickPanelOSD',
+    'AMDRSServ','AMDRSSrcExt','cncmd','ReflectMonitor','QuickPanelOSD','nearby_share','NearbyShare',
     'AppMonitorPlugIn','HostAppServiceUpdater','CefSharp.BrowserSubprocess'
 )
 # Se reabren con su tarea de inicio de Windows (vuelven minimizados, como al encender)
