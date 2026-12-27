@@ -58,7 +58,7 @@ $Script:NoReabrir = @(
     'SearchHost','CalculatorApp','SystemSettings','Photos','PhotosApp','Taskmgr','mspaint','SnippingTool',
     'WINWORD','EXCEL','POWERPNT','olk','OUTLOOK','Acrobat','AcroRd32',
     'WidgetBoard','MicrosoftStartFeedProvider','CrossDeviceResume','AppActions','XboxPcAppFT',
-    'AMDRSServ','AMDRSSrcExt','cncmd','ReflectMonitor','QuickPanelOSD','nearby_share','NearbyShare',
+    'AMDRSServ','AMDRSSrcExt','cncmd','ReflectMonitor','QuickPanelOSD',
     'AppMonitorPlugIn','HostAppServiceUpdater','CefSharp.BrowserSubprocess'
 )
 # Se reabren con su tarea de inicio de Windows (vuelven minimizados, como al encender)
@@ -71,7 +71,8 @@ $Script:NoCerrar = @(
     'upc','UbisoftConnect','GalaxyClient','MinecraftLauncher','XboxPcApp','RockstarService',
     'Discord','obs64','MSIAfterburner','RTSS','RTSSHooksLoader64','RTSSHooksLoader','EncoderServer','EncoderServer64',
     'NVIDIA app','NVIDIA Overlay','NVIDIA Share',
-    # 0.1.30: superposiciones que dibujan los avisos de logros (Xbox, Steam, EA, Ubisoft)
+    # 0.1.30: superposiciones que dibujan los avisos de logros: nunca se cierran (Ubisoft solo se
+    # protege; desde la 0.1.32 no se le sube la prioridad)
     'GameBar','GameBarFTServer','GameOverlayUI','IGOProxy64','IGOProxy','UplayWebCore',
     'powershell','pwsh','cmd','conhost','WindowsTerminal','OpenConsole','explorer'
 )

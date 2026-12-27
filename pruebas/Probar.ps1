@@ -1111,13 +1111,36 @@ Comprobar 'logros (0.1.29): a la tienda del juego no se le baja prioridad ni mem
 Comprobar 'logros (0.1.29): con un juego de Steam, su ayudante web vuelve a prioridad normal' ($codReg3 -match "Devolver-PrioridadAyudantes 'steamwebhelper'" -and (Get-Command Devolver-PrioridadAyudantes -ErrorAction SilentlyContinue))
 $codCie30 = Get-Content (Join-Path $raiz 'app\Cierre.ps1') -Raw
 $codAcc30 = Get-Content (Join-Path $raiz 'app\Acciones.ps1') -Raw
-Comprobar 'logros (0.1.30): las superposiciones de Epic, Steam, EA, Ubisoft y Xbox están en la lista' (@('EOSOverlayRenderer-Win64-Shipping','GameOverlayUI','IGOProxy64','UplayWebCore','GameBar' | Where-Object { $Script:Superposiciones -notcontains $_ }).Count -eq 0)
-Comprobar 'logros (0.1.30): ninguna superposición se cierra ni baja de prioridad' (@($Script:Superposiciones | Where-Object { $Script:ProgramasACerrar -contains $_ -or $Script:PrioridadBaja -contains $_ -or $Script:NoCerrar -notcontains $_ -and $_ -notmatch '^EOS' }).Count -eq 0 -and (Get-ListaACerrar $null @()) -notcontains 'GameBar')
-Comprobar 'logros (0.1.30): el registrador sube la superposición mientras juegas y la devuelve al terminar' ($codReg3 -match 'Subir-Superposiciones \$supVistas' -and $codReg3 -match 'Devolver-Superposiciones' -and (Get-Command Subir-Superposiciones -ErrorAction SilentlyContinue))
-Comprobar 'logros (0.1.30): Recovery devuelve las superposiciones a normal aunque el registrador no lo hiciera' ($codAcc30 -match 'Devolver-Superposiciones')
-Comprobar 'ventana (0.1.31): Quick Share se cierra al activar y no se reabre' ($Script:ProgramasACerrar -contains 'NearbyShare' -and $Script:NoReabrir -contains 'NearbyShare')
-Comprobar 'ventana (0.1.31): el registrador cierra las ventanas que saltan durante la partida' ($codReg3 -match 'Cerrar-Emergentes \$emerVistos \$inicio' -and (Get-Command Cerrar-Emergentes -ErrorAction SilentlyContinue) -and $Script:EmergentesDuranteJuego -contains 'NearbyShare')
-Comprobar 'ventana (0.1.31): nada de lo que se cierra durante la partida es del juego, de una tienda o una superposición' (@($Script:EmergentesDuranteJuego | Where-Object { $Script:NoCerrar -contains $_ -or $Script:Superposiciones -contains $_ }).Count -eq 0)
+Comprobar 'logros (0.1.30): las superposiciones de Epic, Steam, EA y Xbox están en la lista' (@('EOSOverlayRenderer-Win64-Shipping','GameOverlayUI','IGOProxy64','GameBar' | Where-Object { $Script:Superposiciones -notcontains $_ }).Count -eq 0)
+Comprobar 'logros (0.1.32): UplayWebCore ya no sube (tiene procesos de gráfica que compiten con el juego)' ($Script:Superposiciones -notcontains 'UplayWebCore')
+Comprobar 'logros (0.1.30): ninguna superposición se cierra ni baja de prioridad' (@($Script:Superposiciones | Where-Object { ($Script:ProgramasACerrar -contains $_) -or ($Script:PrioridadBaja -contains $_) -or (($Script:NoCerrar -notcontains $_) -and ($_ -notmatch '^EOS')) }).Count -eq 0)
+Comprobar 'logros (0.1.32): las superposiciones solo suben si el juego está de verdad en alta' ((Debe-SubirSuperposiciones 'High') -and -not (Debe-SubirSuperposiciones 'Normal') -and -not (Debe-SubirSuperposiciones 'AboveNormal') -and -not (Debe-SubirSuperposiciones ''))
+Comprobar 'logros (0.1.32): la prioridad de antes se anota antes de subirla y se devuelve al cerrarse el juego y al parar el registrador' ($codReg3 -match 'Subir-Superposiciones \$supVistas \$cambiosJuego \$prioJ' -and ([regex]::Matches($codReg3, 'Bajar-Superposiciones \$cambiosJuego')).Count -ge 2 -and ((Get-Command Subir-Superposiciones).Definition -match '(?s)Anotar-CambioJuego.*PriorityClass = .High.'))
+Comprobar 'logros (0.1.32): Recovery ya no pone a normal superposiciones que no subió Boost' ($codAcc30 -notmatch 'Devolver-Superposiciones')
+$archJC = Join-Path ([IO.Path]::GetTempPath()) ('jc-' + [guid]::NewGuid().ToString('N') + '.json')
+Anotar-CambioJuego $archJC 'Prioridades' ([pscustomobject]@{ Id = 999999; Nombre = 'GameBar'; Antes = 'Normal' })
+Anotar-CambioJuego $archJC 'Prioridades' ([pscustomobject]@{ Id = 999998; Nombre = 'steam'; Antes = 'Normal' })
+Bajar-Superposiciones $archJC
+$djc = Leer-Json $archJC
+Comprobar 'logros (0.1.32): al bajar las superposiciones se quitan solo las suyas de la lista' (@(Como-Arreglo $djc.Prioridades).Count -eq 1 -and @(Como-Arreglo $djc.Prioridades)[0].Nombre -eq 'steam')
+Remove-Item $archJC -ErrorAction SilentlyContinue
+Comprobar 'ventana (0.1.32): Quick Share se cierra al activar y Recovery lo vuelve a abrir' ($Script:ProgramasACerrar -contains 'NearbyShare' -and $Script:NoReabrir -notcontains 'NearbyShare' -and $Script:NoReabrir -notcontains 'nearby_share')
+Comprobar 'ventana (0.1.32): ya no se cierra nada a mitad de partida (Recovery no podría reabrirlo con seguridad)' (-not (Get-Command Cerrar-Emergentes -ErrorAction SilentlyContinue) -and $codReg3 -notmatch 'Emergentes')
+Comprobar 'logros (0.1.32): las superposiciones bajan si el juego se cierra o cambia el programa medido' ($codReg3 -match '\$pidSubido -gt 0 -and \$pidConfirmado -ne \$pidSubido' -and $codReg3 -match 'Get-Process -Id \$pidConfirmado')
+$cf = [pscustomobject]@{ Pid = 0; Racha = 0 }
+$r1 = @(1..4 | ForEach-Object { Paso-JuegoConfirmado $cf 100 })
+$r5 = Paso-JuegoConfirmado $cf 100
+$r6 = Paso-JuegoConfirmado $cf 200
+$r7 = Paso-JuegoConfirmado $cf 0
+$r8 = @(1..5 | ForEach-Object { Paso-JuegoConfirmado $cf 100 })[-1]
+Comprobar 'logros (0.1.32): el juego se confirma tras 5 s seguidos, se pierde al cambiar o cerrarse, y se confirma otra vez al reabrirlo' ((@($r1 | Where-Object { $_ -ne 0 }).Count -eq 0) -and $r5 -eq 100 -and $r6 -eq 0 -and $r7 -eq 0 -and $r8 -eq 100)
+Comprobar 'registrador (0.1.32): si Recovery pidió parar, no cambia nada más en esa vuelta' ($codReg3 -match '(?s)Leer-Muestra \$smi\s+if \(Test-Path \$alto\) \{ break \}')
+Comprobar 'logros (0.1.32): Game Bar sigue fuera de la lista de cierre' ((Get-ListaACerrar $null @()) -notcontains 'GameBar' -and $Script:ProgramasACerrar -notcontains 'GameBar')
+$codTel32 = Get-Content (Join-Path $raiz 'app\Telemetria.ps1') -Raw
+Comprobar 'logros (0.1.32): las superposiciones nunca cuentan como juego medido' ($codTel32 -match 'GameBar\|GameBarFTServer\|GameOverlayUI\|IGOProxy64\|IGOProxy\|EOSOverlayRenderer')
+Comprobar 'logros (0.1.32): si el juego deja de ir en alta, las superposiciones bajan' ($codReg3 -match '(?s)Debe-SubirSuperposiciones \$prioJ.*elseif \(\$supVistas\.Count -gt 0\).*Bajar-Superposiciones')
+Comprobar 'registrador (0.1.32): con la orden de parar no ayuda al juego ni cierra la tienda' ($codReg3 -match 'Paso-Vigilante \$vigilante \$rutaJ\) -and -not \(Test-Path \$alto\)' -and $codReg3 -match 'Paso-Vigilante \$vigilanteTienda \$rutaJ 45\) -and -not \(Test-Path \$alto\)')
+Comprobar 'Recovery (0.1.32): una prioridad que no se pudo devolver deja el paso en pendientes' ($codAcc30 -match 'FalloCambiosJuego\) \{ \$ok = \$false' -and $codAcc30 -match 'Prioridades = @\(\$fallidas\)')
 
 # ---------- 0.1.26) Recovery nunca deja Boost trabado; pantallas en "solo segunda pantalla" ----------
 $Script:SoloPrueba = $true

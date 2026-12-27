@@ -130,10 +130,11 @@ function Leer-Muestra([string]$Smi) {
     $m = [ordered]@{ Hora = (Get-Date).ToString('HH:mm:ss'); Juego = ''; FPS = $null; CPU_C = $null; CPU_Uso = $null; CPU_MHz = $null; GPU_C = $null; GPU_W = $null; GPU_MHz = $null; GPU_Uso = $null; VRAM_MB = $null; RAM_GB = $null; Fuente = '' }
     $fuentes = New-Object System.Collections.ArrayList
     # Proceso del juego (para el vigilante del registrador). No va al CSV: la ruta tiene el nombre del usuario.
+    # 0.1.32: las superposiciones de las tiendas nunca cuentan como juego aunque RivaTuner las mida.
     $Script:UltimoJuego = $null
     $Script:AppsConFPS = @()
     if (Cargar-Memoria) {
-        $apps = @([ModoJuegoB.Memoria]::RivaTuner() | Where-Object { $null -ne (Limpiar-FPS $_.Fps) -and $_.Ruta -notmatch '(?i)\\(explorer|dwm|steamwebhelper|EpicWebHelper)\.exe$' } | Sort-Object Fps -Descending)
+        $apps = @([ModoJuegoB.Memoria]::RivaTuner() | Where-Object { $null -ne (Limpiar-FPS $_.Fps) -and $_.Ruta -notmatch '(?i)\\(explorer|dwm|steamwebhelper|EpicWebHelper|GameBar|GameBarFTServer|GameOverlayUI|IGOProxy64|IGOProxy|EOSOverlayRenderer(-Win64-Shipping)?)\.exe$' } | Sort-Object Fps -Descending)
         $Script:AppsConFPS = $apps
         if ($apps.Count -gt 0) {
             $m.Juego = [IO.Path]::GetFileNameWithoutExtension($apps[0].Ruta); $m.FPS = Limpiar-FPS $apps[0].Fps; [void]$fuentes.Add('RivaTuner')
@@ -256,57 +257,65 @@ function Get-TiendaDelJuego([string]$Ruta, [string[]]$CarpetasEpic) {
     return $null
 }
 
-# 0.1.29: el ayudante web de Steam dibuja sus avisos dentro del juego. Boost lo baja de prioridad al
-# activarse (todavía no sabe qué juego vendrá); si el juego es de Steam, se le devuelve la normal.
-# Superposiciones de las tiendas (0.1.30): son procesos aparte que dibujan los avisos de logros
-# encima del juego. El juego va con prioridad alta; si su superposición se queda en normal y el
-# juego usa mucho la CPU, el aviso se dibuja a medias (casi transparente). Mientras juegas
-# suben a la misma prioridad que el juego y al terminar vuelven a normal.
+# Superposiciones de las tiendas (0.1.30, corregido en 0.1.32): son procesos aparte que dibujan
+# los avisos de logros encima del juego. Si el juego va con prioridad alta y su superposición
+# se queda en normal, el aviso puede dibujarse a medias (casi transparente). Solo si el juego
+# está de verdad en alta, la superposición sube a alta; antes se anota su prioridad en
+# juego-cambios.json y se le devuelve esa misma cuando el juego se cierra, al parar el
+# registrador o con Game Mode Recovery (Restaurar-CambiosJuego).
 $Script:Superposiciones = @(
     'EOSOverlayRenderer-Win64-Shipping', 'EOSOverlayRenderer',   # Epic
     'GameOverlayUI',                                             # Steam
     'IGOProxy64', 'IGOProxy',                                    # EA app
-    'UplayWebCore',                                              # Ubisoft Connect
     'GameBar', 'GameBarFTServer'                                 # Xbox (Game Pass y Microsoft Store)
 )
-function Subir-Superposiciones([hashtable]$Vistos) {
+function Debe-SubirSuperposiciones([string]$PrioridadJuego) { return ($PrioridadJuego -eq 'High') }
+
+function Anotar-CambioJuego([string]$Archivo, [string]$Lista, $Entrada) {
+    $d = Leer-Json $Archivo
+    if (-not $d) { $d = [pscustomobject]@{ Gpu = @(); Tiendas = @() } }
+    $previas = @()
+    if ($d.PSObject.Properties.Name -contains $Lista) { $previas = @(Como-Arreglo $d.$Lista) }
+    $d | Add-Member -Force NoteProperty $Lista (@($previas) + @($Entrada))
+    Guardar-Json $Archivo $d
+}
+
+function Subir-Superposiciones([hashtable]$Vistos, [string]$Archivo, [string]$PrioridadJuego) {
+    if (-not (Debe-SubirSuperposiciones $PrioridadJuego)) { return }
     foreach ($n in $Script:Superposiciones) {
         foreach ($p in @(Get-Process -Name $n -ErrorAction SilentlyContinue)) {
-            if ($Vistos -and $Vistos.ContainsKey($p.Id)) { continue }
+            if ($Vistos.ContainsKey($p.Id)) { continue }
+            $Vistos[$p.Id] = $n
             try {
-                if ([string]$p.PriorityClass -ne 'High') { $p.PriorityClass = 'High'; Escribir-Log "[juego] superposición $n con la misma prioridad que el juego (avisos de logros)" }
-                if ($Vistos) { $Vistos[$p.Id] = $n }
+                $antes = [string]$p.PriorityClass
+                if ($antes -eq 'High') { continue }
+                # Se anota antes de cambiarla: si el registrador se corta, Recovery la devuelve igual.
+                Anotar-CambioJuego $Archivo 'Prioridades' ([pscustomobject]@{ Id = $p.Id; Nombre = $n; Antes = $antes })
+                $p.PriorityClass = 'High'
+                if (-not $Vistos.ContainsKey("log:$n")) { $Vistos["log:$n"] = $true; Escribir-Log "[juego] superposición $n en prioridad alta como el juego (estaba en $antes; avisos de logros)" }
             } catch { }
         }
     }
 }
-function Devolver-Superposiciones {
-    $n = 0
-    foreach ($nombre in $Script:Superposiciones) {
-        foreach ($p in @(Get-Process -Name $nombre -ErrorAction SilentlyContinue)) {
-            try { if ([string]$p.PriorityClass -eq 'High') { $p.PriorityClass = 'Normal'; $n++ } } catch { }
-        }
+
+# Devuelve las superposiciones anotadas a la prioridad que tenían y las quita de la lista.
+function Bajar-Superposiciones([string]$Archivo) {
+    $d = Leer-Json $Archivo
+    if (-not $d -or $d.PSObject.Properties.Name -notcontains 'Prioridades') { return }
+    $quedan = @(); $n = 0
+    foreach ($q in @(Como-Arreglo $d.Prioridades)) {
+        if ($Script:Superposiciones -notcontains [string]$q.Nombre) { $quedan += $q; continue }
+        $p = $null; try { $p = Get-Process -Id ([int]$q.Id) -ErrorAction Stop } catch { }
+        if (-not $p -or $p.ProcessName -ne $q.Nombre) { continue }   # ya se cerró: no queda nada que devolver
+        try { $p.PriorityClass = [string]$q.Antes; $n++ } catch { $quedan += $q }   # si falla, se queda anotada para Recovery
     }
-    if ($n -gt 0) { Escribir-Log "Superposiciones de las tiendas de vuelta a prioridad normal ($n proceso(s))" }
+    $d | Add-Member -Force NoteProperty Prioridades @($quedan)
+    Guardar-Json $Archivo $d
+    if ($n -gt 0) { Escribir-Log "[juego] superposiciones de vuelta a su prioridad de antes ($n proceso(s))" }
 }
 
-# Ventanas que saltan solas mientras juegas (0.1.31): Quick Share de Google se abrió a mitad de
-# una partida de Fortnite justo antes de que el juego perdiera la pantalla completa. Estos
-# programas los vuelve a abrir Windows o su servicio cuando hacen falta, así que si aparecen
-# con un juego en marcha se cierran (sin forzar nada más) y no hace falta reabrirlos.
-$Script:EmergentesDuranteJuego = @('NearbyShare', 'nearby_share', 'PhoneExperienceHost', 'CrossDeviceResume')
-function Cerrar-Emergentes([hashtable]$Vistos, [datetime]$Desde) {
-    foreach ($n in $Script:EmergentesDuranteJuego) {
-        foreach ($p in @(Get-Process -Name $n -ErrorAction SilentlyContinue)) {
-            if ($Vistos -and $Vistos.ContainsKey($p.Id)) { continue }
-            if ($Vistos) { $Vistos[$p.Id] = $n }
-            $inicio = $null; try { $inicio = $p.StartTime } catch { }
-            if ($inicio -and $inicio -lt $Desde) { continue }
-            try { Stop-Process -Id $p.Id -Force -ErrorAction Stop; Escribir-Log "[juego] $n se abrió durante la partida y se cerró (puede sacar al juego de pantalla completa)" } catch { }
-        }
-    }
-}
-
+# 0.1.29: el ayudante web de Steam dibuja sus avisos dentro del juego. Boost lo baja de prioridad al
+# activarse (todavía no sabe qué juego vendrá); si el juego es de Steam, se le devuelve la normal.
 function Devolver-PrioridadAyudantes([string]$Nombre) {
     $n = 0
     foreach ($p in @(Get-Process -Name $Nombre -ErrorAction SilentlyContinue)) {
@@ -343,6 +352,15 @@ function Paso-Foco($F, [int]$PidDelante, [string]$NombreDelante, [datetime]$Ahor
     if ($Script:QuitanFoco -notcontains [string]$NombreDelante) { $F.Intentos = 2; return $false }   # el jugador eligió otra app
     $F.Intentos++
     return $true
+}
+
+# 0.1.32: devuelve el Pid del juego cuando el mismo proceso lleva $Segundos medido seguido (0 si aún no).
+function Paso-JuegoConfirmado($C, [int]$PidAhora, [int]$Segundos = 5) {
+    if ($PidAhora -le 0) { $C.Pid = 0; $C.Racha = 0; return 0 }
+    if ($PidAhora -ne $C.Pid) { $C.Pid = $PidAhora; $C.Racha = 0 }
+    $C.Racha++
+    if ($C.Racha -ge $Segundos) { return $PidAhora }
+    return 0
 }
 
 function Nuevo-Vigilante { return [pscustomobject]@{ Ruta = ''; Racha = 0; Hechos = @() } }

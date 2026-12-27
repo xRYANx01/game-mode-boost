@@ -1,5 +1,15 @@
 # Cambios
 
+## 0.1.32 (27 dic 2026) - Correcciones tras una segunda revisión
+- **Recovery deja las prioridades exactamente como estaban:** antes de subir una superposición se anota la prioridad que tenía, y se le devuelve esa misma al cerrar el juego, al parar Boost o con Game Mode Recovery. Antes, Recovery ponía en normal cualquier superposición en alta, aunque no la hubiera subido Boost.
+- **Solo si el juego va de verdad en alta:** algunos juegos con antitrampas no dejan cambiar su prioridad; entonces las superposiciones no se tocan.
+- **Ubisoft Connect fuera de la lista:** su proceso tiene partes de gráfica que competirían con el juego.
+- **Quick Share vuelve con Recovery:** Windows no lo reabre solo; ahora Boost lo cierra al activarse y Recovery lo abre de nuevo como estaba. La 0.1.31 decía lo contrario por error.
+- **Ya no se cierran ventanas que saltan durante la partida:** ese cierre (0.1.31) se quitó; la tienda que el juego no usa se sigue cerrando como antes. Podía cerrar algo que abrías tú a propósito, pulsar Alt dentro del juego al devolverle el primer plano, y no siempre se podía deshacer con Recovery.
+- **Solo para el juego de verdad:** las superposiciones suben solo cuando Boost ya confirmó el juego (el mismo programa medido 5 s seguidos) y vuelven a su prioridad en cuanto el juego se cierra, deja de ir en prioridad alta o se empieza a medir otro programa. Las superposiciones nunca cuentan como juego. Si devolver una prioridad falla, queda anotada: Recovery la marca como pendiente y se reintenta con el siguiente Recovery o al activar Boost otra vez.
+- **Al pulsar Recovery** el registro de la partida no empieza cambios nuevos (ayudar al juego, cerrar la tienda, subir superposiciones) desde que ve la orden de parar.
+- **Nivel 1:** la ayuda de las superposiciones funciona desde el nivel 2, que es cuando Boost vigila el juego.
+
 ## 0.1.31 (27 dic 2026) - Ventanas que saltan durante la partida
 - **Quick Share de Google:** se abrió solo a mitad de una partida de Fortnite y, dos segundos después, el juego perdió la pantalla completa. Boost lo buscaba con otro nombre; ahora lo cierra al activarse.
 - **Si salta durante la partida:** Quick Share, Enlace Móvil y Reanudar en otro dispositivo se cierran si se abren con un juego en marcha. Windows los vuelve a abrir cuando hacen falta.

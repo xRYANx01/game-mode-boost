@@ -485,6 +485,13 @@ function Aplicar-Registrador {
         }
         Guardar-Json (Get-RutaDatos 'registrador-ajustes.json') $par
     }
+    # 0.1.32: si quedó alguna prioridad sin devolver de una sesión anterior, se devuelve antes de empezar
+    $previo = Leer-Json (Get-RutaDatos 'juego-cambios.json')
+    if ($previo -and -not $Prueba) {
+        foreach ($q in @(Como-Arreglo $previo.Prioridades)) {
+            try { $pq = Get-Process -Id ([int]$q.Id) -ErrorAction Stop; if ($pq.ProcessName -eq $q.Nombre) { $pq.PriorityClass = [string]$q.Antes } } catch { }
+        }
+    }
     Remove-Item (Get-RutaDatos 'juego-cambios.json') -Force -ErrorAction SilentlyContinue
     $exe = (Get-Process -Id $PID).Path
     $p = Start-Process -FilePath $exe -ArgumentList @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-WindowStyle', 'Hidden', '-File', "`"$script`"") -WindowStyle Hidden -PassThru
@@ -497,8 +504,6 @@ function Aplicar-Registrador {
 function Restaurar-Todo {
     param([switch]$Prueba, [scriptblock]$AlTerminarPaso)
     if ($Prueba) { $Script:SoloPrueba = $true }
-    # Superposiciones de las tiendas a prioridad normal, por si el registrador no pudo (0.1.30)
-    if (-not $Prueba -and (Get-Command Devolver-Superposiciones -ErrorAction SilentlyContinue)) { try { Devolver-Superposiciones } catch { } }
     $diario = Leer-Diario
     $pendientes = @(Leer-Pendientes)
     $res = New-Object System.Collections.ArrayList
@@ -593,8 +598,10 @@ function Restaurar-Todo {
                     if (-not $Prueba) {
                         Detener-Registrador $c.Datos.PID
                         # Lo que el vigilante cambió al detectar el juego
+                        $Script:FalloCambiosJuego = $false
                         $extra = Restaurar-CambiosJuego
                         if ($extra) { $texto = "Registro de la partida; $extra" }
+                        if ($Script:FalloCambiosJuego) { $ok = $false; $texto = 'Registro de la partida: no se pudo devolver la prioridad de alguna superposición' }
                     }
                 }
                 'AppsCerradas' {
@@ -680,7 +687,7 @@ function Detener-Registrador($IdProceso) {
 
 # Deshace lo que el registrador cambió al detectar el juego (archivo juego-cambios.json):
 # la preferencia de gráfica del juego, la tienda que se cerró y la prioridad de la tienda
-# del juego. La prioridad alta del
+# del juego y de las superposiciones. La prioridad alta del
 # juego no se deshace: se va sola al cerrar el juego.
 function Restaurar-CambiosJuego {
     $ruta = Get-RutaDatos 'juego-cambios.json'
@@ -700,13 +707,20 @@ function Restaurar-CambiosJuego {
             $partes += "$($t.Nombre) abierto de nuevo"
         }
     }
-    # Prioridad de la tienda del juego como estaba (solo si sigue abierta)
+    # Prioridad de la tienda del juego y de las superposiciones como estaba (solo si siguen abiertas)
     $prios = @(Como-Arreglo $d.Prioridades)
+    $fallidas = @()
     foreach ($q in $prios) {
-        try { $p = Get-Process -Id ([int]$q.Id) -ErrorAction Stop; if ($p.ProcessName -eq $q.Nombre) { $p.PriorityClass = [string]$q.Antes } } catch { }
+        $p = $null; try { $p = Get-Process -Id ([int]$q.Id) -ErrorAction Stop } catch { }
+        if (-not $p -or $p.ProcessName -ne $q.Nombre) { continue }   # ya se cerró: no queda nada que devolver
+        try { $p.PriorityClass = [string]$q.Antes } catch { $fallidas += $q }
     }
     if ($prios.Count -gt 0) { $partes += "prioridad de $((@($prios | ForEach-Object { $_.Nombre } | Select-Object -Unique)) -join ', ') como estaba" }
-    Remove-Item $ruta -Force -ErrorAction SilentlyContinue
+    # 0.1.32: si alguna prioridad no se pudo devolver, se queda anotada y el paso cuenta como fallido
+    # (Recovery lo deja en pendientes y lo reintenta la próxima vez).
+    $Script:FalloCambiosJuego = ($fallidas.Count -gt 0)
+    if ($fallidas.Count -gt 0) { Guardar-Json $ruta ([pscustomobject]@{ Gpu = @(); Tiendas = @(); Prioridades = @($fallidas) }) }
+    else { Remove-Item $ruta -Force -ErrorAction SilentlyContinue }
     return ($partes -join '; ')
 }
 

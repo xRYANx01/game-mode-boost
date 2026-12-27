@@ -139,9 +139,10 @@ function Devolver-Foco([int]$PidJuego) {
 # Guardar solo las últimas 20 partidas
 Get-ChildItem (Get-RutaDatos 'registros') -Filter 'partida-*.csv' | Sort-Object LastWriteTime -Descending | Select-Object -Skip 20 | Remove-Item -Force
 
-$supVistas = @{}; $emerVistos = @{}; $cuentaSup = 4
+$supVistas = @{}; $cuentaSup = 4; $pidSubido = 0; $confirma = [pscustomobject]@{ Pid = 0; Racha = 0 }
 while (-not (Test-Path $alto)) {
     $m = Leer-Muestra $smi
+    if (Test-Path $alto) { break }   # 0.1.32: si Recovery pidió parar, no se cambia nada más
     $m | Add-Member -Force NoteProperty Freno $(if ($freno.Disparado) { 'si' } else { '' })
     $limAhora = if ($freno.Disparado) { [int]$freno.MHz } elseif ($cfgGPU) { [int]$cfgGPU.LimiteMHz } else { 0 }
     $reponer = Paso-Guardian $guardia $m.GPU_MHz $limAhora
@@ -150,9 +151,30 @@ while (-not (Test-Path $alto)) {
     if ($ajustes -and $ajustes.Vigilar) {
         $j = $Script:UltimoJuego
         $rutaJ = if ($j) { $j.Ruta } else { '' }
-        if (Paso-Vigilante $vigilante $rutaJ) { try { Ayudar-AlJuego $j } catch { Escribir-Log "[juego] no se pudo ayudar al juego: $($_.Exception.Message)" 'aviso' } }
-        if ($j) { $cuentaSup++; if ($cuentaSup -ge 5) { $cuentaSup = 0; try { Subir-Superposiciones $supVistas } catch { }; try { Cerrar-Emergentes $emerVistos $inicio } catch { } } }
-        if (Paso-Vigilante $vigilanteTienda $rutaJ 45) { try { Cerrar-TiendaSobrante $j } catch { Escribir-Log "[juego] no se pudo cerrar la tienda: $($_.Exception.Message)" 'aviso' } }
+        if ((Paso-Vigilante $vigilante $rutaJ) -and -not (Test-Path $alto)) { try { Ayudar-AlJuego $j } catch { Escribir-Log "[juego] no se pudo ayudar al juego: $($_.Exception.Message)" 'aviso' } }
+        # 0.1.32: superposiciones solo para un juego confirmado (el mismo proceso medido 5 s seguidos,
+        # también si se vuelve a abrir) y solo si va en alta. Si el juego se cierra o pasa a medirse
+        # otro programa, vuelven a la prioridad que tenían.
+        $pidAhora = if ($j) { [int]$j.Pid } else { 0 }
+        $pidConfirmado = Paso-JuegoConfirmado $confirma $pidAhora
+        if ($pidSubido -gt 0 -and $pidConfirmado -ne $pidSubido) {
+            if ($supVistas.Count -gt 0) { try { Bajar-Superposiciones $cambiosJuego } catch { } }
+            $supVistas = @{}; $pidSubido = 0; $cuentaSup = 4
+        }
+        if ($pidConfirmado -gt 0 -and -not (Test-Path $alto)) {
+            $cuentaSup++
+            if ($cuentaSup -ge 5) {
+                $cuentaSup = 0; $pidSubido = $pidConfirmado
+                $prioJ = ''; try { $prioJ = [string](Get-Process -Id $pidConfirmado -ErrorAction Stop).PriorityClass } catch { }
+                if (Debe-SubirSuperposiciones $prioJ) { try { Subir-Superposiciones $supVistas $cambiosJuego $prioJ } catch { } }
+                elseif ($supVistas.Count -gt 0) {
+                    # El juego ya no va en alta: las superposiciones vuelven a su prioridad de antes
+                    try { Bajar-Superposiciones $cambiosJuego } catch { }
+                    $supVistas = @{}
+                }
+            }
+        }
+        if ((Paso-Vigilante $vigilanteTienda $rutaJ 45) -and -not (Test-Path $alto)) { try { Cerrar-TiendaSobrante $j } catch { Escribir-Log "[juego] no se pudo cerrar la tienda: $($_.Exception.Message)" 'aviso' } }
     }
     if ($pantJuego -and $pantJuego.SoloExterna -and $pantJuego.Ruta) {
         $cuentaPant++
@@ -184,6 +206,6 @@ while (-not (Test-Path $alto)) {
     if (((Get-Date) - $inicio).TotalHours -gt 6) { break }
     Start-Sleep -Milliseconds 1000
 }
-try { Devolver-Superposiciones } catch { }
+try { Bajar-Superposiciones $cambiosJuego } catch { }
 Remove-Item $alto -Force -ErrorAction SilentlyContinue
 Escribir-Log ("Registrador detenido; archivo {0}; límite de la gráfica repuesto {1} vez/veces" -f [IO.Path]::GetFileName($csv), $guardia.Repuestos)
