@@ -1,5 +1,12 @@
 # Cambios
 
+## 0.1.34 (28 dic 2026) - Más apps que no hacen falta para jugar
+- **Reproductor multimedia de Windows:** el nuevo se cierra al activar Boost (es una app de la Tienda y no tiene ventana propia a la que pedirle que se cierre) y Game Mode Recovery lo vuelve a abrir, sin la lista de reproducción; si Windows lo tenía esperando en segundo plano, Recovery lo abre igual. El clásico (wmplayer) se cierra como al pulsar la X y Recovery también lo vuelve a abrir, con el archivo que tenía abierto desde el principio.
+- **Más navegadores:** Floorp, LibreWolf, Waterfox y Thorium se cierran como al pulsar la X: si algo está sin guardar se deja abierto, y Recovery los vuelve a abrir. Edge, Chrome, Firefox, Brave, Opera y Vivaldi ya se cerraban así. Algunos de estos navegadores no recuperan las pestañas solos.
+- **Más seguro:** al cerrar programas, navegadores o IA, no se toca nada instalado en las carpetas de juegos conocidas (juegos de Steam en steamapps, Epic Games, EA Games, Ubisoft, XboxGames, GOG, Riot Games y cualquier carpeta \Games\), por si un juego o su lanzador usa el mismo nombre. Si Windows no deja ver de dónde es un proceso, se trata como antes.
+- **Lo que no se cierra:** el WebView de los lanzadores (msedgewebview2) y todo lo que dibuja avisos de logros (Epic, Steam y Xbox Game Bar). El WebView y el ayudante web de Steam siguen bajando de prioridad mientras juegas, como antes, y vuelven a la prioridad que tenían con Recovery.
+- Incluye todo lo de la 0.1.33.
+
 ## 0.1.33 (28 dic 2026) - Avisos de logros: el juego ya no va en prioridad alta
 - **El juego ya no se pone en prioridad alta:** los avisos de logros de Epic salían casi transparentes en Big Helmet Heroes y Cyberpunk 2077, y subir también la prioridad de la superposición (0.1.30 a 0.1.32) no lo arregló en Cyberpunk. En esas partidas Boost había puesto el juego en prioridad alta; en la de PBZ donde los logros se veían no consta. Ahora el juego se queda con la prioridad que le da Windows, igual que sin Boost. Falta confirmarlo jugando Cyberpunk 2077 y Big Helmet Heroes.
 - **Superposiciones:** ya no se les cambia la prioridad. Si una versión anterior dejó alguna anotada, se devuelve al parar Boost, al activarlo de nuevo o con Game Mode Recovery.

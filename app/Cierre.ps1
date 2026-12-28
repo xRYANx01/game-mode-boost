@@ -27,7 +27,10 @@ $Script:ProgramasACerrar = @(
     'GoogleUpdate','MicrosoftEdgeUpdate','AdobeARM','jusched','CCleaner64','CCleanerBrowser',
     'wallpaper32','wallpaper64','Lively','Rainmeter',
     # 0.1.25: programa de mejora de experiencia de Acer y actualizador de apps de fabricante
-    'AppMonitorPlugIn','HostAppServiceUpdater'
+    'AppMonitorPlugIn','HostAppServiceUpdater',
+    # 0.1.34: Reproductor multimedia nuevo (app de la Tienda sin ventana propia: se cierra y
+    # Recovery lo vuelve a abrir, vacío)
+    'Microsoft.Media.Player'
 )
 # 0.1.25: procesos que se cierran solo si están en una carpeta concreta (el mismo nombre
 # lo usan otros programas: CefSharp lo llevan muchas apps, aquí solo el panel de Acer).
@@ -46,6 +49,8 @@ $Script:ProgramasRadeon = @('RadeonSoftware','AMDRSServ','AMDRSSrcExt','cncmd','
 # Se piden cerrar como al pulsar la X; nunca se fuerzan (no se pierde trabajo)
 $Script:NavegadoresACerrar = @(
     'brave','chrome','firefox','opera','opera_gx','vivaldi','msedge',
+    # 0.1.34: otros navegadores y el Reproductor de Windows clásico (no hacen falta para jugar)
+    'floorp','librewolf','waterfox','thorium','wmplayer',
     'Notepad','mspaint','SnippingTool','WINWORD','EXCEL','POWERPNT','olk','OUTLOOK','Acrobat','AcroRd32'
 )
 # EpicWebHelper no se toca desde la 0.1.8: lo usa la superposición de Epic (logros).
@@ -130,6 +135,23 @@ function Debe-CerrarPorRuta([string]$Nombre, [string]$Ruta) {
     return $false
 }
 
+# 0.1.34: quita los procesos instalados en una carpeta de juegos conocida ($Script:CarpetasDeJuegos). Los
+# que no dejan ver su ruta se mantienen en la lista (se cierran como antes de la 0.1.34). La ruta de
+# cada proceso se lee una sola vez y se guarda por su Id y nombre (se vacía en cada cierre y en cada
+# Recovery): leerla es lento y esto se usa en esperas.
+$Script:RutaPorProceso = @{}
+function Quitar-DeCarpetasJuegos($Procesos) {
+    @(@($Procesos) | Where-Object {
+        if (-not $_) { return $false }
+        $id = 0; try { if ($null -ne $_.Id) { $id = [int]$_.Id } } catch { }
+        $clave = "$id|$($_.ProcessName)"
+        $r = $null
+        if ($id -gt 0 -and $Script:RutaPorProceso.ContainsKey($clave)) { $r = $Script:RutaPorProceso[$clave] }
+        else { try { $r = [string]$_.Path } catch { }; if ($id -gt 0 -and $r) { $Script:RutaPorProceso[$clave] = $r } }   # una ruta vacía se vuelve a leer
+        -not ($r -and $r -match $Script:CarpetasDeJuegos)
+    })
+}
+
 # Título de una ventana con cambios sin guardar ("*Documento" o "Documento*")
 function Test-SinGuardar([string]$Titulo) { return ($Titulo -match '^\*|\*\s|\*$') }
 
@@ -202,6 +224,7 @@ function Get-InfoReabrir([string]$Nombre, $Procs, $Todos) {
 
 function Aplicar-CerrarApps {
     param($Accion, $Diario, $Perfil, [switch]$Prueba)
+    $Script:RutaPorProceso = @{}
     $par = $Accion.Parametros
     $config = Leer-Config
     $extra = @(Como-Arreglo $config.NoCerrarExtra)
@@ -219,19 +242,21 @@ function Aplicar-CerrarApps {
     $guardarParcial = { $registroApps.Reabrir = @($reabrir); try { Guardar-Diario $Diario } catch { } }
     $agregar = { param($i) if ($i -and @($reabrir | Where-Object { $_.Nombre -eq $i.Nombre }).Count -eq 0) { [void]$reabrir.Add($i); & $guardarParcial } }
     $deEsteUsuario = { param($n) @(Get-Process -Name $n -ErrorAction SilentlyContinue | Where-Object { $_.SessionId -eq $sesion -and $propios -notcontains $_.Id }) }
+    # 0.1.34: los procesos que se pueden cerrar con ese nombre: nunca los instalados en una carpeta de juegos
+    $vivos = { param($n) @(Quitar-DeCarpetasJuegos (& $deEsteUsuario $n)) }
     # Un proceso cerrado a la fuerza tarda unos instantes en desaparecer: esperar hasta $ms antes de decidir.
-    $esperarSalida = { param($n, $ms) $lim = (Get-Date).AddMilliseconds($ms); while ((Get-Date) -lt $lim -and (& $deEsteUsuario $n).Count -gt 0) { Esperar 250 }; return ((& $deEsteUsuario $n).Count -eq 0) }
+    $esperarSalida = { param($n, $ms) $lim = (Get-Date).AddMilliseconds($ms); while ((Get-Date) -lt $lim -and (& $vivos $n).Count -gt 0) { Esperar 250 }; return ((& $vivos $n).Count -eq 0) }
 
     $cerradosFondo = New-Object System.Collections.ArrayList
     # 1) Programas de fondo: X y, si siguen, a la fuerza
     foreach ($n in (Get-ListaACerrar $par $extra)) {
-        $procs = & $deEsteUsuario $n
+        $procs = @(& $vivos $n)
         if ($procs.Count -eq 0) { continue }
         if ($Prueba) { [void]$detalles.Add("Se cerraría: $n"); continue }
         $info = Get-InfoReabrir $n $procs $todos
         foreach ($p in $procs) { if ($p.MainWindowHandle -ne [IntPtr]::Zero) { [void]$p.CloseMainWindow() } }
         Esperar 1500
-        & $deEsteUsuario $n | Stop-Process -Force -ErrorAction SilentlyContinue
+        & $vivos $n | Stop-Process -Force -ErrorAction SilentlyContinue
         if (-not (& $esperarSalida $n 3000)) {
             # Windows vuelve a abrir los widgets al instante (0.1.13): no es un error, solo se anota.
             if ($Script:RelanzaWindows -contains $n) { [void]$detalles.Add("${n}: Windows lo vuelve a abrir solo") } else { [void]$avisos.Add("$n no se pudo cerrar (Windows lo mantiene)") }
@@ -248,13 +273,13 @@ function Aplicar-CerrarApps {
         Es-ProcesoIA $_.ProcessName $r } | ForEach-Object { $_.ProcessName } | Select-Object -Unique)
     foreach ($n in $nombresIA) {
         if ($extra -contains $n -or $cerradosFondo -contains $n) { continue }
-        $procs = & $deEsteUsuario $n
+        $procs = & $vivos $n
         if ($procs.Count -eq 0) { continue }
         if ($Prueba) { [void]$detalles.Add("Se cerraría (IA): $n"); continue }
         $info = Get-InfoReabrir $n $procs $todos
         foreach ($p in $procs) { if ($p.MainWindowHandle -ne [IntPtr]::Zero) { [void]$p.CloseMainWindow() } }
         Esperar 1500
-        & $deEsteUsuario $n | Stop-Process -Force -ErrorAction SilentlyContinue
+        & $vivos $n | Stop-Process -Force -ErrorAction SilentlyContinue
         if (-not (& $esperarSalida $n 3000)) { [void]$avisos.Add("$n no se pudo cerrar"); continue }
         & $agregar $info
         [void]$cerradosFondo.Add($n)
@@ -277,7 +302,9 @@ function Aplicar-CerrarApps {
     # 2) Navegadores y documentos: solo como al pulsar la X
     foreach ($n in $Script:NavegadoresACerrar) {
         if ($extra -contains $n) { continue }
-        $procs = & $deEsteUsuario $n
+        # 0.1.34: nunca un programa instalado en una carpeta de juegos (un juego o su lanzador con el mismo nombre):
+        # se filtra en cada paso (esperar, comprobar y cerrar), no solo al principio
+        $procs = @(& $vivos $n)
         if ($procs.Count -eq 0) { continue }
         $sinGuardar = @($procs | Where-Object { $_.MainWindowHandle -ne [IntPtr]::Zero -and (Test-SinGuardar $_.MainWindowTitle) })
         if ($sinGuardar.Count -gt 0) { [void]$avisos.Add("$n tiene cambios sin guardar: se deja abierto"); continue }
@@ -285,12 +312,12 @@ function Aplicar-CerrarApps {
         $info = Get-InfoReabrir $n $procs $todos
         foreach ($p in $procs) { if ($p.MainWindowHandle -ne [IntPtr]::Zero) { [void]$p.CloseMainWindow() } }
         $lim = (Get-Date).AddSeconds(6)
-        while ((Get-Date) -lt $lim -and @(& $deEsteUsuario $n | Where-Object { $_.MainWindowHandle -ne [IntPtr]::Zero }).Count -gt 0) { Esperar 400 }
-        if (@(& $deEsteUsuario $n | Where-Object { $_.MainWindowHandle -ne [IntPtr]::Zero }).Count -gt 0) {
+        while ((Get-Date) -lt $lim -and @(& $vivos $n | Where-Object { $_.MainWindowHandle -ne [IntPtr]::Zero }).Count -gt 0) { Esperar 400 }
+        if (@(& $vivos $n | Where-Object { $_.MainWindowHandle -ne [IntPtr]::Zero }).Count -gt 0) {
             [void]$avisos.Add("$n sigue abierto (¿algo sin guardar?). Ciérralo tú si no lo necesitas")
         } else {
             Esperar 1500
-            & $deEsteUsuario $n | Stop-Process -Force -ErrorAction SilentlyContinue   # procesos sueltos sin ventana
+            & $vivos $n | Stop-Process -Force -ErrorAction SilentlyContinue   # procesos sueltos sin ventana
             & $agregar $info
             [void]$detalles.Add("Cerrado: $n")
         }
@@ -327,6 +354,7 @@ function Aplicar-CerrarApps {
                 foreach ($h in $hijos) { if ($propios -notcontains $h) { Stop-Process -Id $h -Force -ErrorAction SilentlyContinue } }
                 # Se anota para reabrirlo aunque tarde en salir: Restaurar no lo abre si ya está abierto.
                 & $agregar $info
+                # La espera usa el filtro de carpetas de juegos: Claude nunca está instalado en una.
                 if (-not (& $esperarSalida 'claude' 5000)) { [void]$avisos.Add('Claude no se pudo cerrar del todo') }
                 else {
                     [void]$detalles.Add(('Cerrado: Claude{0}' -f $(if ($hijos.Count -gt 0) { " (y $($hijos.Count) consola(s) que había abierto)" } else { '' })))
@@ -340,8 +368,8 @@ function Aplicar-CerrarApps {
     if (-not $Prueba -and $vueltos.Count -gt 0) {
         Esperar 2500
         foreach ($n in $vueltos) {
-            if ((& $deEsteUsuario $n).Count -eq 0) { continue }
-            & $deEsteUsuario $n | Stop-Process -Force -ErrorAction SilentlyContinue
+            if ((& $vivos $n).Count -eq 0) { continue }
+            & $vivos $n | Stop-Process -Force -ErrorAction SilentlyContinue
             if (& $esperarSalida $n 3000) { [void]$detalles.Add("${n}: se volvió a abrir solo y se cerró otra vez") }
             else { [void]$avisos.Add("$n se vuelve a abrir solo (lo abre otro programa)") }
         }
@@ -404,6 +432,7 @@ function Abrir-ComoUsuario([string]$Ruta, [string]$Argumentos, [string]$AppId, [
 }
 
 function Restaurar-AppsCerradas($Datos) {
+    $Script:RutaPorProceso = @{}
     # Prioridades como estaban (solo los procesos que siguen vivos)
     foreach ($p in @(Como-Arreglo $Datos.Prioridades)) {
         try { $pr = Get-Process -Id $p.Id -ErrorAction Stop; if ($pr.ProcessName -eq $p.Nombre) { $pr.PriorityClass = $(if ($p.Antes) { $p.Antes } else { 'Normal' }) } } catch { }
@@ -412,7 +441,7 @@ function Restaurar-AppsCerradas($Datos) {
     if (Test-Path $dir) { Get-ChildItem $dir -Filter *.lnk -ErrorAction SilentlyContinue | Remove-Item -Force -ErrorAction SilentlyContinue }
     $abiertos = @()
     foreach ($a in @(Como-Arreglo $Datos.Reabrir)) {
-        if (-not $a.Nombre -or (Get-Process -Name $a.Nombre -ErrorAction SilentlyContinue)) { continue }
+        if (-not $a.Nombre -or @(Quitar-DeCarpetasJuegos (Get-Process -Name $a.Nombre -ErrorAction SilentlyContinue)).Count -gt 0) { continue }
         if ($a.Tarea -and (Es-Administrador) -and (Get-ScheduledTask -TaskName $a.Tarea -ErrorAction SilentlyContinue)) {
             Start-ScheduledTask -TaskName $a.Tarea -ErrorAction SilentlyContinue; $abiertos += $a.Nombre; continue
         }

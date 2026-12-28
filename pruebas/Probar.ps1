@@ -1119,6 +1119,27 @@ Comprobar 'logros (0.1.33): el juego ya no se pone en prioridad alta' ($codReg3 
 Comprobar 'logros (0.1.33): ya no se cambia la prioridad de ninguna superposición' (-not (Get-Command Subir-Superposiciones -ErrorAction SilentlyContinue) -and $codReg3 -notmatch 'Subir-Superposiciones')
 Comprobar 'logros (0.1.33): lo que dejó anotado una versión anterior se sigue devolviendo al parar y con Recovery' ($codReg3 -match 'Bajar-Superposiciones \$cambiosJuego' -and $codAcc30 -match 'Como-Arreglo \$d\.Prioridades')
 Comprobar 'logros (0.1.33): el plan ya no promete prioridad alta' ((Get-Content (Join-Path $raiz 'app\Plan.ps1') -Raw) -notmatch 'prioridad alta, gráfica dedicada')
+Comprobar 'cierre (0.1.34): más navegadores y el Reproductor clásico se cierran como al pulsar la X y vuelven con Recovery' ((@('floorp','librewolf','waterfox','thorium','wmplayer','msedge' | Where-Object { $Script:NavegadoresACerrar -notcontains $_ }).Count -eq 0) -and $Script:NoReabrir -notcontains 'wmplayer')
+Comprobar 'cierre (0.1.34): el Reproductor multimedia nuevo se cierra y Recovery lo reabre' ((Get-ListaACerrar $null @()) -contains 'Microsoft.Media.Player' -and $Script:NoReabrir -notcontains 'Microsoft.Media.Player')
+Comprobar 'cierre (0.1.34): no se cierra nada que dibuje logros ni el WebView de los lanzadores' (@('msedgewebview2','EpicWebHelper','steamwebhelper','EOSOverlayRenderer-Win64-Shipping','GameOverlayUI','GameBar' | Where-Object { ($Script:ProgramasACerrar -contains $_) -or ($Script:NavegadoresACerrar -contains $_) -or ($Script:IAsACerrar -contains $_) }).Count -eq 0)
+Comprobar 'cierre (0.1.34): nombres cortos que puede usar un juego o su lanzador no están en la lista (arc, zen)' ($Script:NavegadoresACerrar -notcontains 'arc' -and $Script:NavegadoresACerrar -notcontains 'zen')
+$pNav = [pscustomobject]@{ Path = 'C:\Program Files\Thorium\thorium.exe'; MainWindowHandle = [IntPtr]1 }
+$pJuego = [pscustomobject]@{ Path = 'D:\Games\Algo\thorium.exe'; MainWindowHandle = [IntPtr]::Zero }
+$pSteam = [pscustomobject]@{ Path = 'C:\Program Files (x86)\Steam\steamapps\common\X\waterfox.exe'; MainWindowHandle = [IntPtr]1 }
+$pSinRuta = [pscustomobject]@{ Path = $null; MainWindowHandle = [IntPtr]1 }
+$qf = @(Quitar-DeCarpetasJuegos @($pNav, $pJuego, $pSteam, $pSinRuta))
+Comprobar 'cierre (0.1.34): un programa en una carpeta de juegos con el mismo nombre que un navegador nunca se toca' ($qf.Count -eq 2 -and $qf -contains $pNav -and $qf -contains $pSinRuta -and @(Quitar-DeCarpetasJuegos $null).Count -eq 0)
+$Script:RutaPorProceso = @{}
+$pA = [pscustomobject]@{ Id = 70001; Path = 'D:\Games\Algo\floorp.exe'; MainWindowHandle = [IntPtr]::Zero }
+$pB = [pscustomobject]@{ Id = 70002; Path = 'C:\Program Files\Floorp\floorp.exe'; MainWindowHandle = [IntPtr]1 }
+$q1 = @(Quitar-DeCarpetasJuegos @($pA, $pB)); $pA.Path = 'C:\otra\floorp.exe'; $q2 = @(Quitar-DeCarpetasJuegos @($pA, $pB))
+Comprobar 'cierre (0.1.34): la ruta de cada proceso se lee una vez y se recuerda por su Id' ($q1.Count -eq 1 -and $q2.Count -eq 1 -and $q2[0] -eq $pB -and $Script:RutaPorProceso['70001|'] -match 'Games')
+$Script:RutaPorProceso = @{}
+$codCie34 = Get-Content (Join-Path $raiz 'app\Cierre.ps1') -Raw
+$bucle34 = [regex]::Match($codCie34, '(?s)# 2\) Navegadores y documentos.*?# 3\)').Value
+$seccion34 = [regex]::Match($codCie34, '(?s)# 1\) Programas de fondo.*?# 3\)').Value + [regex]::Match($codCie34, '(?s)# 4b\).*?# 5\)').Value
+Comprobar 'cierre (0.1.34): al cerrar (programas de fondo, IA, navegadores y lo que vuelve solo) nunca se toca un proceso de una carpeta de juegos, y Recovery no lo confunde con el programa' ($codCie34 -match '\$vivos = \{ param\(\$n\) @\(Quitar-DeCarpetasJuegos \(& \$deEsteUsuario \$n\)\) \}' -and ([regex]::Matches($seccion34, '& \$deEsteUsuario \$n')).Count -eq 0 -and ([regex]::Matches($seccion34, '& \$vivos \$n')).Count -ge 8 -and $codCie34 -match '\$esperarSalida = \{[^\r\n]*& \$vivos \$n' -and $codCie34 -match 'Quitar-DeCarpetasJuegos \(Get-Process -Name \$a\.Nombre')
+Comprobar 'cierre (0.1.34): la coautoría de OneDrive no se cierra (Office podría tener documentos abiertos)' ($Script:ProgramasACerrar -notcontains 'FileCoAuth')
 $jcReal = Get-RutaDatos 'juego-cambios.json'
 $jcCopia = $null; if (Test-Path $jcReal) { $jcCopia = Get-Content $jcReal -Raw }
 Guardar-Json $jcReal ([pscustomobject]@{ Gpu = @(); Tiendas = @(); Prioridades = @([pscustomobject]@{ Id = 999997; Nombre = 'GameBar'; Antes = 'Normal' }) })
