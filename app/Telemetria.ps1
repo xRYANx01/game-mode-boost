@@ -240,7 +240,7 @@ function Paso-Guardian($G, $MHz, [int]$LimiteActual) {
 
 # ---------- Vigilante del juego (lógica pura) ----------
 # Con el juego ya detectado (RivaTuner le mide FPS varios segundos seguidos), el
-# registrador le da prioridad alta, le pide a Windows la gráfica dedicada en las
+# registrador le pide a Windows la gráfica dedicada en las
 # laptops con dos gráficas y cierra la tienda que no se está usando.
 
 # Tienda de la que viene el juego, según dónde está instalado. Steam siempre guarda sus
@@ -257,46 +257,16 @@ function Get-TiendaDelJuego([string]$Ruta, [string[]]$CarpetasEpic) {
     return $null
 }
 
-# Superposiciones de las tiendas (0.1.30, corregido en 0.1.32): son procesos aparte que dibujan
-# los avisos de logros encima del juego. Si el juego va con prioridad alta y su superposición
-# se queda en normal, el aviso puede dibujarse a medias (casi transparente). Solo si el juego
-# está de verdad en alta, la superposición sube a alta; antes se anota su prioridad en
-# juego-cambios.json y se le devuelve esa misma cuando el juego se cierra, al parar el
-# registrador o con Game Mode Recovery (Restaurar-CambiosJuego).
+# Superposiciones de las tiendas: procesos aparte que dibujan los avisos de logros encima del
+# juego. Nunca se cierran ni cuentan como juego. Desde la 0.1.33 tampoco se les cambia la
+# prioridad (el juego ya no va en alta); Bajar-Superposiciones solo deshace lo que hubiera
+# dejado anotado una versión anterior (0.1.30 a 0.1.32).
 $Script:Superposiciones = @(
     'EOSOverlayRenderer-Win64-Shipping', 'EOSOverlayRenderer',   # Epic
     'GameOverlayUI',                                             # Steam
     'IGOProxy64', 'IGOProxy',                                    # EA app
     'GameBar', 'GameBarFTServer'                                 # Xbox (Game Pass y Microsoft Store)
 )
-function Debe-SubirSuperposiciones([string]$PrioridadJuego) { return ($PrioridadJuego -eq 'High') }
-
-function Anotar-CambioJuego([string]$Archivo, [string]$Lista, $Entrada) {
-    $d = Leer-Json $Archivo
-    if (-not $d) { $d = [pscustomobject]@{ Gpu = @(); Tiendas = @() } }
-    $previas = @()
-    if ($d.PSObject.Properties.Name -contains $Lista) { $previas = @(Como-Arreglo $d.$Lista) }
-    $d | Add-Member -Force NoteProperty $Lista (@($previas) + @($Entrada))
-    Guardar-Json $Archivo $d
-}
-
-function Subir-Superposiciones([hashtable]$Vistos, [string]$Archivo, [string]$PrioridadJuego) {
-    if (-not (Debe-SubirSuperposiciones $PrioridadJuego)) { return }
-    foreach ($n in $Script:Superposiciones) {
-        foreach ($p in @(Get-Process -Name $n -ErrorAction SilentlyContinue)) {
-            if ($Vistos.ContainsKey($p.Id)) { continue }
-            $Vistos[$p.Id] = $n
-            try {
-                $antes = [string]$p.PriorityClass
-                if ($antes -eq 'High') { continue }
-                # Se anota antes de cambiarla: si el registrador se corta, Recovery la devuelve igual.
-                Anotar-CambioJuego $Archivo 'Prioridades' ([pscustomobject]@{ Id = $p.Id; Nombre = $n; Antes = $antes })
-                $p.PriorityClass = 'High'
-                if (-not $Vistos.ContainsKey("log:$n")) { $Vistos["log:$n"] = $true; Escribir-Log "[juego] superposición $n en prioridad alta como el juego (estaba en $antes; avisos de logros)" }
-            } catch { }
-        }
-    }
-}
 
 # Devuelve las superposiciones anotadas a la prioridad que tenían y las quita de la lista.
 function Bajar-Superposiciones([string]$Archivo) {
@@ -325,7 +295,7 @@ function Devolver-PrioridadAyudantes([string]$Nombre) {
 }
 
 # Tienda que sobra: la otra de las dos (Steam o Epic). Nunca la del propio juego, que se
-# queda abierta con menos consumo, ni la de otro juego que también esté abierto.
+# queda abierta sin tocar, ni la de otro juego que también esté abierto.
 function Get-TiendaSobrante([string]$RutaJuego, [string[]]$OtrasRutas, [string[]]$CarpetasEpic) {
     $propia = Get-TiendaDelJuego $RutaJuego $CarpetasEpic
     if (-not $propia) { return $null }
@@ -352,15 +322,6 @@ function Paso-Foco($F, [int]$PidDelante, [string]$NombreDelante, [datetime]$Ahor
     if ($Script:QuitanFoco -notcontains [string]$NombreDelante) { $F.Intentos = 2; return $false }   # el jugador eligió otra app
     $F.Intentos++
     return $true
-}
-
-# 0.1.32: devuelve el Pid del juego cuando el mismo proceso lleva $Segundos medido seguido (0 si aún no).
-function Paso-JuegoConfirmado($C, [int]$PidAhora, [int]$Segundos = 5) {
-    if ($PidAhora -le 0) { $C.Pid = 0; $C.Racha = 0; return 0 }
-    if ($PidAhora -ne $C.Pid) { $C.Pid = $PidAhora; $C.Racha = 0 }
-    $C.Racha++
-    if ($C.Racha -ge $Segundos) { return $PidAhora }
-    return 0
 }
 
 function Nuevo-Vigilante { return [pscustomobject]@{ Ruta = ''; Racha = 0; Hechos = @() } }

@@ -58,7 +58,10 @@ function Ayudar-AlJuego($Juego) {
     $d = Leer-Json $cambiosJuego
     if (-not $d) { $d = [pscustomobject]@{ Gpu = @(); Tiendas = @() } }
     $nombre = [IO.Path]::GetFileName($Juego.Ruta)
-    try { $p = Get-Process -Id $Juego.Pid -ErrorAction Stop; if ($p.PriorityClass -ne 'High') { $p.PriorityClass = 'High'; Escribir-Log "[juego] $nombre detectado: prioridad alta" } } catch { }
+    # 0.1.33: el juego se queda con la prioridad que le da Windows. Con prioridad alta, los avisos de
+    # logros de las tiendas (Epic, Steam y otras) salían casi transparentes en varios juegos, y subir
+    # también la superposición no lo arreglaba. La ganancia de FPS de la prioridad alta es mínima.
+    Escribir-Log "[juego] $nombre detectado: Boost no le cambia la prioridad (avisos de logros de cualquier tienda)"
     if ($ajustes.Hibrida -and $Juego.Ruta -and (Test-Path $Juego.Ruta)) {
         $previo = Get-ItemProperty -Path $gpuPref -Name $Juego.Ruta -ErrorAction SilentlyContinue
         $antes = if ($previo) { [string]$previo.($Juego.Ruta) } else { $null }
@@ -139,7 +142,6 @@ function Devolver-Foco([int]$PidJuego) {
 # Guardar solo las últimas 20 partidas
 Get-ChildItem (Get-RutaDatos 'registros') -Filter 'partida-*.csv' | Sort-Object LastWriteTime -Descending | Select-Object -Skip 20 | Remove-Item -Force
 
-$supVistas = @{}; $cuentaSup = 4; $pidSubido = 0; $confirma = [pscustomobject]@{ Pid = 0; Racha = 0 }
 while (-not (Test-Path $alto)) {
     $m = Leer-Muestra $smi
     if (Test-Path $alto) { break }   # 0.1.32: si Recovery pidió parar, no se cambia nada más
@@ -152,28 +154,6 @@ while (-not (Test-Path $alto)) {
         $j = $Script:UltimoJuego
         $rutaJ = if ($j) { $j.Ruta } else { '' }
         if ((Paso-Vigilante $vigilante $rutaJ) -and -not (Test-Path $alto)) { try { Ayudar-AlJuego $j } catch { Escribir-Log "[juego] no se pudo ayudar al juego: $($_.Exception.Message)" 'aviso' } }
-        # 0.1.32: superposiciones solo para un juego confirmado (el mismo proceso medido 5 s seguidos,
-        # también si se vuelve a abrir) y solo si va en alta. Si el juego se cierra o pasa a medirse
-        # otro programa, vuelven a la prioridad que tenían.
-        $pidAhora = if ($j) { [int]$j.Pid } else { 0 }
-        $pidConfirmado = Paso-JuegoConfirmado $confirma $pidAhora
-        if ($pidSubido -gt 0 -and $pidConfirmado -ne $pidSubido) {
-            if ($supVistas.Count -gt 0) { try { Bajar-Superposiciones $cambiosJuego } catch { } }
-            $supVistas = @{}; $pidSubido = 0; $cuentaSup = 4
-        }
-        if ($pidConfirmado -gt 0 -and -not (Test-Path $alto)) {
-            $cuentaSup++
-            if ($cuentaSup -ge 5) {
-                $cuentaSup = 0; $pidSubido = $pidConfirmado
-                $prioJ = ''; try { $prioJ = [string](Get-Process -Id $pidConfirmado -ErrorAction Stop).PriorityClass } catch { }
-                if (Debe-SubirSuperposiciones $prioJ) { try { Subir-Superposiciones $supVistas $cambiosJuego $prioJ } catch { } }
-                elseif ($supVistas.Count -gt 0) {
-                    # El juego ya no va en alta: las superposiciones vuelven a su prioridad de antes
-                    try { Bajar-Superposiciones $cambiosJuego } catch { }
-                    $supVistas = @{}
-                }
-            }
-        }
         if ((Paso-Vigilante $vigilanteTienda $rutaJ 45) -and -not (Test-Path $alto)) { try { Cerrar-TiendaSobrante $j } catch { Escribir-Log "[juego] no se pudo cerrar la tienda: $($_.Exception.Message)" 'aviso' } }
     }
     if ($pantJuego -and $pantJuego.SoloExterna -and $pantJuego.Ruta) {
@@ -206,6 +186,7 @@ while (-not (Test-Path $alto)) {
     if (((Get-Date) - $inicio).TotalHours -gt 6) { break }
     Start-Sleep -Milliseconds 1000
 }
+# Por si una versión anterior dejó alguna superposición en prioridad alta
 try { Bajar-Superposiciones $cambiosJuego } catch { }
 Remove-Item $alto -Force -ErrorAction SilentlyContinue
 Escribir-Log ("Registrador detenido; archivo {0}; límite de la gráfica repuesto {1} vez/veces" -f [IO.Path]::GetFileName($csv), $guardia.Repuestos)

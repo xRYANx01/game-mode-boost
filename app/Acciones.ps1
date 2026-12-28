@@ -485,14 +485,9 @@ function Aplicar-Registrador {
         }
         Guardar-Json (Get-RutaDatos 'registrador-ajustes.json') $par
     }
-    # 0.1.32: si quedó alguna prioridad sin devolver de una sesión anterior, se devuelve antes de empezar
-    $previo = Leer-Json (Get-RutaDatos 'juego-cambios.json')
-    if ($previo -and -not $Prueba) {
-        foreach ($q in @(Como-Arreglo $previo.Prioridades)) {
-            try { $pq = Get-Process -Id ([int]$q.Id) -ErrorAction Stop; if ($pq.ProcessName -eq $q.Nombre) { $pq.PriorityClass = [string]$q.Antes } } catch { }
-        }
-    }
-    Remove-Item (Get-RutaDatos 'juego-cambios.json') -Force -ErrorAction SilentlyContinue
+    # 0.1.33: si quedó algo sin deshacer de una partida anterior (un Recovery que falló), se deshace
+    # antes de empezar con el mismo Restaurar-CambiosJuego; lo que aún no se pueda queda anotado.
+    if (-not $Prueba -and (Test-Path (Get-RutaDatos 'juego-cambios.json'))) { try { [void](Restaurar-CambiosJuego) } catch { } }
     $exe = (Get-Process -Id $PID).Path
     $p = Start-Process -FilePath $exe -ArgumentList @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-WindowStyle', 'Hidden', '-File', "`"$script`"") -WindowStyle Hidden -PassThru
     try { $p.PriorityClass = 'Idle' } catch { }
@@ -686,9 +681,9 @@ function Detener-Registrador($IdProceso) {
 }
 
 # Deshace lo que el registrador cambió al detectar el juego (archivo juego-cambios.json):
-# la preferencia de gráfica del juego, la tienda que se cerró y la prioridad de la tienda
-# del juego y de las superposiciones. La prioridad alta del
-# juego no se deshace: se va sola al cerrar el juego.
+# la preferencia de gráfica del juego, la tienda que se cerró y la prioridad de las
+# superposiciones (solo si la dejó anotada una versión anterior, de la 0.1.30 a la 0.1.32).
+# La prioridad del juego no se toca desde la 0.1.33.
 function Restaurar-CambiosJuego {
     $ruta = Get-RutaDatos 'juego-cambios.json'
     $d = Leer-Json $ruta
@@ -707,7 +702,7 @@ function Restaurar-CambiosJuego {
             $partes += "$($t.Nombre) abierto de nuevo"
         }
     }
-    # Prioridad de la tienda del juego y de las superposiciones como estaba (solo si siguen abiertas)
+    # Prioridades anotadas por versiones anteriores, como estaban (solo si siguen abiertos)
     $prios = @(Como-Arreglo $d.Prioridades)
     $fallidas = @()
     foreach ($q in $prios) {

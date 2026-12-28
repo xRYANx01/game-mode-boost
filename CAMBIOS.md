@@ -1,5 +1,10 @@
 # Cambios
 
+## 0.1.33 (28 dic 2026) - Avisos de logros: el juego ya no va en prioridad alta
+- **El juego ya no se pone en prioridad alta:** los avisos de logros de Epic salían casi transparentes en Big Helmet Heroes y Cyberpunk 2077, y subir también la prioridad de la superposición (0.1.30 a 0.1.32) no lo arregló en Cyberpunk. En esas partidas Boost había puesto el juego en prioridad alta; en la de PBZ donde los logros se veían no consta. Ahora el juego se queda con la prioridad que le da Windows, igual que sin Boost. Falta confirmarlo jugando Cyberpunk 2077 y Big Helmet Heroes.
+- **Superposiciones:** ya no se les cambia la prioridad. Si una versión anterior dejó alguna anotada, se devuelve al parar Boost, al activarlo de nuevo o con Game Mode Recovery.
+- **Xbox:** mientras Boost está activo, Windows no muestra notificaciones y las apps de la Tienda no corren en segundo plano, así que los logros de Game Pass pueden no avisarse hasta que pulses Recovery.
+
 ## 0.1.32 (27 dic 2026) - Correcciones tras una segunda revisión
 - **Recovery deja las prioridades exactamente como estaban:** antes de subir una superposición se anota la prioridad que tenía, y se le devuelve esa misma al cerrar el juego, al parar Boost o con Game Mode Recovery. Antes, Recovery ponía en normal cualquier superposición en alta, aunque no la hubiera subido Boost.
 - **Solo si el juego va de verdad en alta:** algunos juegos con antitrampas no dejan cambiar su prioridad; entonces las superposiciones no se tocan.
