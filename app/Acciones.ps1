@@ -605,6 +605,14 @@ function Restaurar-Todo {
                         if ($Script:FalloCambiosJuego) { $ok = $false; $texto = 'Registro de la partida: no se pudo devolver la prioridad de alguna superposición' }
                     }
                 }
+                'TareasPausadas' {
+                    $lista = @(@(Como-Arreglo $c.Datos.Tareas) | Where-Object { $_ -and $_.Nombre })
+                    $texto = $(if ($lista.Count -eq 0) { 'Tareas programadas: no se había pausado ninguna' } else { "Tarea que vuelve a abrir $((@($lista | ForEach-Object { $n = $_.Nombre; $p = @($Script:TareasQueReabren | Where-Object { $_.Nombre -eq $n }); if ($p.Count) { $p[0].Programa } else { $n } }) -join ', '))" })
+                    if (-not $Prueba -and $lista.Count -gt 0) {
+                        $ok = Restaurar-TareasPausadas $c.Datos
+                        if (-not $ok) { $texto = "${texto}: no se pudo volver a encender (abre Game Mode Recovery y acepta el permiso de administrador)" }
+                    }
+                }
                 'AppsCerradas' {
                     $texto = 'Programas cerrados'
                     if (-not $Prueba) {

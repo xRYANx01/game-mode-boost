@@ -204,7 +204,7 @@ function Test-DesinstalarNecesitaAdmin {
     if (Test-Path -LiteralPath (Get-CarpetaInstalada)) { return $true }
     if ((Get-CantidadTareas) -gt 0) { return $true }
     $d = Leer-Diario
-    if ($d -and @($d.Cambios | Where-Object { @('LimiteGPU', 'TopeFPS', 'Monitor', 'VentiladoresAcer', 'Servicios', 'PerfilEOS') -contains $_.Tipo }).Count -gt 0) { return $true }
+    if ($d -and @($d.Cambios | Where-Object { @('LimiteGPU', 'TopeFPS', 'Monitor', 'VentiladoresAcer', 'Servicios', 'PerfilEOS', 'TareasPausadas') -contains $_.Tipo }).Count -gt 0) { return $true }
     return $false
 }
 

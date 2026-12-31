@@ -69,6 +69,73 @@ $Script:NoReabrir = @(
 # Se reabren con su tarea de inicio de Windows (vuelven minimizados, como al encender)
 $Script:TareasDeInicio = @{ 'NitroSense' = 'NitroSenseLauncher'; 'QuickPanel' = 'QuickPanelLauncher'; 'RadeonSoftware' = 'StartCN' }
 
+# 0.1.36: tareas programadas que vuelven a abrir un programa que Boost cierra. Quick Share de Google
+# se reabre cada 15 minutos con su tarea "Quick Share Relaunch" y, al abrirse en plena partida, le
+# quitaba el foco al juego (Fortnite pasaba a ventana y se quedaba sin sonido hasta Alt+Tab). Mientras
+# Boost está activo la tarea queda pausada (deshabilitada) y Game Mode Recovery la vuelve a encender,
+# solo si estaba encendida antes de Boost.
+$Script:TareasQueReabren = @(
+    [pscustomobject]@{ Ruta = '\Google\'; Nombre = 'Quick Share Relaunch'; Programa = 'Quick Share' }
+)
+
+# De las tareas encontradas, las que hay que pausar: las de la lista que no estén ya deshabilitadas (función pura).
+function Get-TareasAPausar($Encontradas) {
+    @(@($Encontradas) | Where-Object {
+        $t = $_
+        $t -and [string]$t.State -ne 'Disabled' -and @($Script:TareasQueReabren | Where-Object { $_.Ruta -eq [string]$t.TaskPath -and $_.Nombre -eq [string]$t.TaskName }).Count -gt 0
+    })
+}
+
+# Pausa las tareas que reabren programas. Cada tarea se anota en el diario ANTES de pausarla (como el
+# resto de cambios), para que Recovery la vuelva a encender aunque Boost se corte a mitad de este paso;
+# si no se pudo pausar se quita de la nota, y si al final no se pausó ninguna, la nota se borra (así
+# Recovery no pide permiso de administrador por nada).
+function Pausar-TareasQueReabren($Diario) {
+    $encontradas = @()
+    foreach ($t in $Script:TareasQueReabren) { try { $encontradas += @(Get-ScheduledTask -TaskPath $t.Ruta -TaskName $t.Nombre -ErrorAction Stop) } catch { } }
+    $pausar = @(Get-TareasAPausar $encontradas)
+    $res = [pscustomobject]@{ Pausadas = @(); Fallidas = @() }
+    if ($pausar.Count -eq 0) { return $res }
+    $registro = [pscustomobject]@{ Tareas = @() }
+    Anotar-Cambio $Diario 'TareasPausadas' $registro
+    foreach ($t in $pausar) {
+        $item = [pscustomobject]@{ Ruta = [string]$t.TaskPath; Nombre = [string]$t.TaskName }
+        $registro.Tareas = @($res.Pausadas) + @($item)
+        try { Guardar-Diario $Diario } catch { }
+        try {
+            Disable-ScheduledTask -TaskPath $t.TaskPath -TaskName $t.TaskName -ErrorAction Stop | Out-Null
+            $res.Pausadas = @($res.Pausadas) + @($item)
+        } catch {
+            $res.Fallidas = @($res.Fallidas) + @([string]$t.TaskName)
+            $registro.Tareas = @($res.Pausadas)
+            try { Guardar-Diario $Diario } catch { }
+        }
+    }
+    if (@($res.Pausadas).Count -eq 0) {
+        $Diario.Cambios = @(@(Como-Arreglo $Diario.Cambios) | Where-Object { -not [object]::ReferenceEquals($_.Datos, $registro) })
+        try { Guardar-Diario $Diario } catch { }
+    }
+    return $res
+}
+
+# Vuelve a encender las tareas que pausó Boost. Una tarea que ya no existe (programa desinstalado)
+# cuenta como hecha. Devuelve $true si todas quedaron encendidas.
+function Restaurar-TareasPausadas($Datos) {
+    $ok = $true
+    foreach ($t in @(Como-Arreglo $Datos.Tareas)) {
+        if (-not $t -or -not $t.Nombre) { continue }
+        # Solo "no existe" cuenta como hecha; cualquier otro error (servicio sin responder, acceso denegado)
+        # deja la tarea pendiente para el próximo Recovery.
+        $existe = $null
+        try { $existe = Get-ScheduledTask -TaskPath $t.Ruta -TaskName $t.Nombre -ErrorAction Stop }
+        catch { if ([string]$_.CategoryInfo.Category -eq 'ObjectNotFound') { continue } else { $ok = $false; continue } }
+        if (-not $existe) { continue }
+        try { Enable-ScheduledTask -TaskPath $t.Ruta -TaskName $t.Nombre -ErrorAction Stop | Out-Null } catch { $ok = $false }
+    }
+    return $ok
+}
+
+
 # Nunca se tocan: lanzadores de juegos, herramientas de juego, consolas y Windows.
 $Script:NoCerrar = @(
     'steam','steamwebhelper','EpicGamesLauncher','EpicWebHelper','EOSOverlayRenderer-Win64-Shipping','EOSOverlayRenderer','EpicOnlineServicesUserHelper','EADesktop','EABackgroundService','EALauncher',
@@ -239,6 +306,14 @@ function Aplicar-CerrarApps {
     # para que Game Mode Recovery los vuelva a abrir aunque Boost se corte a mitad de este paso.
     $registroApps = [pscustomobject]@{ Reabrir = @(); Carpetas = @(); Prioridades = @() }
     Anotar-Cambio $Diario 'AppsCerradas' $registroApps
+    # 0.1.36: antes de cerrar nada, se pausan las tareas que volverían a abrir lo cerrado en plena partida.
+    if (-not $Prueba) {
+        try {
+            $tp = Pausar-TareasQueReabren $Diario
+            foreach ($x in @($tp.Pausadas)) { [void]$detalles.Add("Pausada la tarea que vuelve a abrir $(@($Script:TareasQueReabren | Where-Object { $_.Nombre -eq $x.Nombre })[0].Programa) (Recovery la vuelve a encender)") }
+            foreach ($x in @($tp.Fallidas)) { [void]$avisos.Add("No pude pausar la tarea $x`: el programa puede volver a abrirse a mitad de partida") }
+        } catch { }
+    }
     $guardarParcial = { $registroApps.Reabrir = @($reabrir); try { Guardar-Diario $Diario } catch { } }
     $agregar = { param($i) if ($i -and @($reabrir | Where-Object { $_.Nombre -eq $i.Nombre }).Count -eq 0) { [void]$reabrir.Add($i); & $guardarParcial } }
     $deEsteUsuario = { param($n) @(Get-Process -Name $n -ErrorAction SilentlyContinue | Where-Object { $_.SessionId -eq $sesion -and $propios -notcontains $_.Id }) }

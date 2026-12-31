@@ -3,7 +3,7 @@
 **Game Mode Boost** deja una PC con Windows lista para jugar con **un clic** y la devuelve a como estaba con **otro clic**.
 Analiza los componentes del equipo donde corre y adapta sus ajustes a ese equipo: no hace falta configurar nada.
 
-> Versión de prueba 0.1.35. Si algo falla, usa **Game Mode Settings > Registro > Enviar registro** y abre un reporte aquí en GitHub.
+> Versión de prueba 0.1.36. Si algo falla, usa **Game Mode Settings > Registro > Enviar registro** y abre un reporte aquí en GitHub.
 
 ## Qué trae
 
@@ -19,6 +19,7 @@ Analiza los componentes del equipo donde corre y adapta sus ajustes a ese equipo
 2. **Elige un nivel**: 3 (Equilibrado) en laptops y 2 (Rendimiento) en PC de escritorio. Puedes cambiarlo en Game Mode Settings.
 3. **Primera prueba**: la primera vez te pide jugar 10 a 15 minutos en tus condiciones normales. No da por hecho que tienes aire acondicionado: con esa partida ve cuánto se calientan tu procesador y tu gráfica.
 4. **Ajusta**:
+   - Pausa mientras juegas la tarea programada de Google que vuelve a abrir Quick Share cada 15 minutos (al abrirse en plena partida le quitaba el foco al juego). Game Mode Recovery la vuelve a encender si estaba encendida.
    - Pone la pantalla donde juegas a su frecuencia máxima. Si una laptop está duplicada en una TV o un monitor, la imagen queda solo en esa pantalla mientras juegas. En una PC de escritorio avisa si el monitor está conectado a la placa base en vez de a la tarjeta gráfica.
    - En laptops apaga el turbo del procesador (99 %, sin impulso y energía Equilibrada: mucho menos calor por pocos FPS). En laptops Acer compatibles con NitroSense pone los ventiladores a un 86 % de lo que da cada uno en ese equipo (la primera vez mide hasta dónde llegan, sin pasar del 85 % de potencia). En el nivel Equilibrado, si un juego lleva la gráfica al 95 % o más y caliente (30 de los últimos 45 segundos, desde los primeros instantes de cada partida, medido con RivaTuner), los sube al máximo hasta 30 segundos después de cerrarlo; con ellos al máximo, Boost no sube el límite de la gráfica por lo aprendido en esa partida; Game Mode Recovery los deja como estaban antes de Boost.
    - En gráficas NVIDIA limita el reloj a un porcentaje de su máximo de fábrica (85 % en laptops, 92 % en escritorio, en el nivel 3) y, si se acerca a la temperatura a la que esa gráfica se frena sola (un 92 % de ella en laptops y un 90 % en escritorio; 80 °C y 83 °C si la gráfica no la informa) durante 30 segundos seguidos, lo baja un poco más el resto de la partida. Lo mismo con el procesador: "caliente" es el 90 % de su temperatura máxima.

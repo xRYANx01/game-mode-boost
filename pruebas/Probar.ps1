@@ -1345,6 +1345,47 @@ $pl35p = New-PlanOptimizacion -Perfil $acer35 -Nivel 3
 Comprobar 'plan (0.1.35): el texto solo promete el máximo cuando de verdad se puede' ((Accion $pl35p 'VentiladoresAcer').Texto -notmatch 'al máximo' -and (Get-LineasLimitesEquipo $acer35 $null) -match 'en el nivel Equilibrado')
 Comprobar 'equipo de pruebas 01 (0.1.35): Acer Nitro ANV15-41 con discos de 2 TB y 512 GB' ($acer35.Modelo -eq 'Nitro ANV15-41' -and @($acer35.Discos).Count -eq 2)
 
+# ---------- 0.1.36) La tarea que reabre Quick Share se pausa mientras juegas ----------
+$tQS = [pscustomobject]@{ TaskPath = '\Google\'; TaskName = 'Quick Share Relaunch'; State = 'Ready' }
+$tOtra = [pscustomobject]@{ TaskPath = '\Google\'; TaskName = 'GoogleUpdateTaskMachineUA'; State = 'Ready' }
+$tQSoff = [pscustomobject]@{ TaskPath = '\Google\'; TaskName = 'Quick Share Relaunch'; State = 'Disabled' }
+Comprobar 'tareas (0.1.36): se pausa la de Quick Share si está encendida' (@(Get-TareasAPausar @($tQS, $tOtra)).Count -eq 1 -and @(Get-TareasAPausar @($tQS))[0].TaskName -eq 'Quick Share Relaunch')
+Comprobar 'tareas (0.1.36): si ya estaba apagada (por ti), no se toca ni se enciende después' (@(Get-TareasAPausar @($tQSoff)).Count -eq 0 -and @(Get-TareasAPausar @()).Count -eq 0 -and @(Get-TareasAPausar $null).Count -eq 0)
+Comprobar 'tareas (0.1.36): ninguna otra tarea de Google ni de Windows se toca' (@(Get-TareasAPausar @($tOtra, [pscustomobject]@{ TaskPath = '\'; TaskName = 'Quick Share Relaunch'; State = 'Ready' })).Count -eq 0)
+# Con el Programador de tareas simulado
+$Script:TSim = [pscustomobject]@{ Estado = 'Ready'; Falla = $false; Desh = 0; Hab = 0; Diario = $null; AnotadaAntes = $false }
+function Get-ScheduledTask { param($TaskPath, $TaskName) if ($Script:TSim.Estado -eq 'NoExiste') { Write-Error -Message 'no existe' -Category ObjectNotFound -ErrorAction Stop }; if ($Script:TSim.Estado -eq 'SinServicio') { Write-Error -Message 'servicio sin responder' -Category ConnectionError -ErrorAction Stop }; [pscustomobject]@{ TaskPath = $TaskPath; TaskName = $TaskName; State = $Script:TSim.Estado } }
+function Disable-ScheduledTask { param($TaskPath, $TaskName) $Script:TSim.AnotadaAntes = (@(@($Script:TSim.Diario.Cambios | Where-Object { $_.Tipo -eq 'TareasPausadas' })[0].Datos.Tareas | Where-Object { $_.Nombre -eq $TaskName }).Count -eq 1); if ($Script:TSim.Falla) { throw 'acceso denegado' }; $Script:TSim.Desh++; $Script:TSim.Estado = 'Disabled' }
+function Enable-ScheduledTask { param($TaskPath, $TaskName) if ($Script:TSim.Falla) { throw 'acceso denegado' }; $Script:TSim.Hab++; $Script:TSim.Estado = 'Ready' }
+$dia36 = [pscustomobject]@{ Cambios = @() }; $Script:TSim.Diario = $dia36
+$r36 = Pausar-TareasQueReabren $dia36
+$ent36 = @($dia36.Cambios | Where-Object { $_.Tipo -eq 'TareasPausadas' })
+Comprobar 'tareas (0.1.36): al activar se pausa y queda anotada para Recovery' ($Script:TSim.Estado -eq 'Disabled' -and @($r36.Pausadas).Count -eq 1 -and $ent36.Count -eq 1 -and @($ent36[0].Datos.Tareas)[0].Nombre -eq 'Quick Share Relaunch' -and @($ent36[0].Datos.Tareas)[0].Ruta -eq '\Google\')
+Comprobar 'tareas (0.1.36): se anota en el diario antes de pausarla (si Boost se corta, Recovery la enciende igual)' ($Script:TSim.AnotadaAntes)
+Comprobar 'tareas (0.1.36): Recovery la vuelve a encender' ((Restaurar-TareasPausadas $ent36[0].Datos) -and $Script:TSim.Estado -eq 'Ready' -and $Script:TSim.Hab -eq 1)
+$Script:TSim.Estado = 'Disabled'; $Script:TSim.Desh = 0; $dia36b = [pscustomobject]@{ Cambios = @() }
+$r36b = Pausar-TareasQueReabren $dia36b
+Comprobar 'tareas (0.1.36): si ya estaba apagada, no se anota nada (Recovery no la enciende)' ($Script:TSim.Desh -eq 0 -and @($dia36b.Cambios).Count -eq 0 -and @($r36b.Pausadas).Count -eq 0)
+$Script:TSim.Estado = 'NoExiste'; $dia36c = [pscustomobject]@{ Cambios = @() }
+$r36c = Pausar-TareasQueReabren $dia36c
+Comprobar 'tareas (0.1.36): en un equipo sin Quick Share no pasa nada' (@($dia36c.Cambios).Count -eq 0 -and @($r36c.Fallidas).Count -eq 0)
+$Script:TSim.Estado = 'Ready'; $Script:TSim.Falla = $true; $dia36d = [pscustomobject]@{ Cambios = @([pscustomobject]@{ Tipo = 'AppsCerradas'; Datos = $null }) }; $Script:TSim.Diario = $dia36d
+$r36d = Pausar-TareasQueReabren $dia36d
+Comprobar 'tareas (0.1.36): si no se puede pausar, se avisa y la nota se borra (Recovery no pide administrador por nada)' (@($r36d.Fallidas).Count -eq 1 -and @($r36d.Pausadas).Count -eq 0 -and @($dia36d.Cambios | Where-Object { $_.Tipo -eq 'TareasPausadas' }).Count -eq 0 -and @($dia36d.Cambios).Count -eq 1)
+$Script:TSim.Falla = $false; $Script:TSim.Estado = 'NoExiste'; $Script:TSim.Hab = 0
+Comprobar 'tareas (0.1.36): si la tarea ya no existe (Quick Share desinstalado), Recovery la da por hecha' ((Restaurar-TareasPausadas ([pscustomobject]@{ Tareas = @([pscustomobject]@{ Ruta = '\Google\'; Nombre = 'Quick Share Relaunch' }) })) -and $Script:TSim.Hab -eq 0)
+$Script:TSim.Estado = 'SinServicio'
+Comprobar 'tareas (0.1.36): si el Programador de tareas no responde, no se da por hecha (queda pendiente)' (-not (Restaurar-TareasPausadas ([pscustomobject]@{ Tareas = @([pscustomobject]@{ Ruta = '\Google\'; Nombre = 'Quick Share Relaunch' }) })) -and $Script:TSim.Hab -eq 0)
+$Script:TSim.Falla = $true; $Script:TSim.Estado = 'Disabled'
+Comprobar 'tareas (0.1.36): si Recovery no puede encenderla, lo dice (queda pendiente)' (-not (Restaurar-TareasPausadas ([pscustomobject]@{ Tareas = @([pscustomobject]@{ Ruta = '\Google\'; Nombre = 'Quick Share Relaunch' }) })))
+Remove-Item Function:\Get-ScheduledTask, Function:\Disable-ScheduledTask, Function:\Enable-ScheduledTask
+$codCie36 = Get-Content (Join-Path $raiz 'app\Cierre.ps1') -Raw
+$iPausa = $codCie36.IndexOf('$tp = Pausar-TareasQueReabren $Diario'); $iCierre = $codCie36.IndexOf('foreach ($n in (Get-ListaACerrar $par $extra))')
+Comprobar 'tareas (0.1.36): se pausa antes de cerrar ningún programa y nunca en una prueba' ($iPausa -gt 0 -and $iPausa -lt $iCierre -and $codCie36 -match 'if \(-not \$Prueba\) \{\s*try \{\s*\$tp = Pausar-TareasQueReabren')
+$codAcc36 = Get-Content (Join-Path $raiz 'app\Acciones.ps1') -Raw; $codRes36 = Get-Content (Join-Path $raiz 'app\RestaurarPC.ps1') -Raw
+Comprobar 'tareas (0.1.36): Recovery la devuelve y pide administrador si hace falta' ($codAcc36 -match "'TareasPausadas' \{" -and $codAcc36 -match 'Restaurar-TareasPausadas \$c\.Datos' -and $codRes36 -match "'PerfilEOS', 'TareasPausadas'")
+Comprobar 'tareas (0.1.36): Quick Share se sigue cerrando al activar y Recovery lo vuelve a abrir' ($Script:ProgramasACerrar -contains 'nearby_share' -and $Script:NoReabrir -notcontains 'nearby_share')
+
 Remove-Item $datos -Recurse -Force -ErrorAction SilentlyContinue
 Write-Host ''
 Write-Host ("Resultado: {0} comprobaciones bien, {1} fallas" -f $Script:ok, $Script:mal) -ForegroundColor $(if ($Script:mal) { 'Red' } else { 'Green' })

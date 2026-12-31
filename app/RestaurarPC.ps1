@@ -22,7 +22,7 @@ if ($diario -and -not $Prueba -and (Get-EstadoActivacion $diario) -eq 'EnCurso')
     exit
 }
 $necesitaAdmin = $false
-if ($diario -or $pendientes.Count -gt 0) { $necesitaAdmin = @(@(Como-Arreglo $diario.Cambios) + $pendientes | Where-Object { @('LimiteGPU', 'TopeFPS', 'Monitor', 'VentiladoresAcer', 'Servicios', 'PerfilEOS') -contains $_.Tipo }).Count -gt 0 }
+if ($diario -or $pendientes.Count -gt 0) { $necesitaAdmin = @(@(Como-Arreglo $diario.Cambios) + $pendientes | Where-Object { @('LimiteGPU', 'TopeFPS', 'Monitor', 'VentiladoresAcer', 'Servicios', 'PerfilEOS', 'TareasPausadas') -contains $_.Tipo }).Count -gt 0 }
 if ($necesitaAdmin -and -not (Es-Administrador) -and -not $Prueba -and -not $Elevado) {
     if (Pasar-AConPermiso 'Restaurar' $PSCommandPath @() 0) { exit }
 }
