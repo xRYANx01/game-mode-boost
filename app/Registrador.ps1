@@ -9,6 +9,7 @@ $ErrorActionPreference = 'SilentlyContinue'
 . (Join-Path $PSScriptRoot 'Nativo.ps1')
 . (Join-Path $PSScriptRoot 'Telemetria.ps1')
 . (Join-Path $PSScriptRoot 'Pantallas.ps1')
+. (Join-Path $PSScriptRoot 'Monitor.ps1')
 
 $alto = Get-RutaDatos 'registrador.detener'
 Remove-Item $alto -Force -ErrorAction SilentlyContinue
@@ -29,6 +30,14 @@ $gpuPref = 'HKCU:\Software\Microsoft\DirectX\UserGpuPreferences'
 $pantJuego = Leer-Json (Get-RutaDatos 'pantalla-juego.json')
 $vigPant = Nuevo-VigilaPantalla
 $cuentaPant = 0
+# 0.1.35: ventiladores al máximo mientras un juego exigente lleva la gráfica al tope (solo si Boost
+# controla los ventiladores de Acer en esta sesión; Recovery los devuelve como estaban antes de Boost).
+$ventCal = Leer-Json (Get-RutaDatos 'ventiladores.json')
+$Script:VentMax = [bool]($ajustes -and $ajustes.VentiladoresMax -and (Test-CalibracionVentiladores $ventCal))
+$exigencia = Nuevo-Exigencia
+$Script:VentArriba = $false
+$umbralExig = if ($cfgGPU -and [int]$cfgGPU.FrenoC -gt 0) { [int]$cfgGPU.FrenoC - 5 } else { 75 }
+$rachaSubir = if ($freno.Activo -and [int]$freno.Segundos -gt 10) { [int]$freno.Segundos - 10 } else { 20 }
 
 # Si la pantalla de juego se desconecta (apagón, TV apagada), la imagen pasa a la de la
 # laptop a su máxima frecuencia; si vuelve, se deja otra vez solo en ella como estaba.
@@ -156,6 +165,21 @@ while (-not (Test-Path $alto)) {
         if ((Paso-Vigilante $vigilante $rutaJ) -and -not (Test-Path $alto)) { try { Ayudar-AlJuego $j } catch { Escribir-Log "[juego] no se pudo ayudar al juego: $($_.Exception.Message)" 'aviso' } }
         if ((Paso-Vigilante $vigilanteTienda $rutaJ 45) -and -not (Test-Path $alto)) { try { Cerrar-TiendaSobrante $j } catch { Escribir-Log "[juego] no se pudo cerrar la tienda: $($_.Exception.Message)" 'aviso' } }
     }
+    if ($Script:VentMax -and -not (Test-Path $alto)) {
+        # El juego es la app con más FPS en RivaTuner; un cambio de menos de 10 s no cuenta (Paso-Exigencia).
+        $jv = $Script:UltimoJuego
+        $rv = if ($jv) { [string]$jv.Ruta } else { '' }
+        $rachaF = if ($freno.Activo -and -not $freno.Disparado) { [int]$freno.Racha } else { 0 }
+        $ev = Paso-Exigencia $exigencia $rv $m.GPU_Uso $m.GPU_C $umbralExig 30 45 $rachaF $rachaSubir
+        if ($ev -and -not (Test-Path $alto)) {
+            try {
+                $rc = Cambiar-VentiladoresJuego $ev $(if ($ev -eq 'subir') { $rv } else { $exigencia.Ruta }) $ventCal $alto
+                $Script:VentArriba = [bool]$rc.Arriba
+                if (-not $rc.Seguir) { $Script:VentMax = $false }
+            } catch { Escribir-Log "[ventiladores] no se pudieron cambiar: $($_.Exception.Message)" 'aviso' }
+        }
+    }
+    $m | Add-Member -Force NoteProperty VentMax $(if ($Script:VentArriba) { 'si' } else { '' })
     if ($pantJuego -and $pantJuego.SoloExterna -and $pantJuego.Ruta) {
         $cuentaPant++
         if ($cuentaPant -ge 3) { $cuentaPant = 0; try { Revisar-PantallaJuego } catch { Escribir-Log "[pantalla] no se pudo revisar la pantalla: $($_.Exception.Message)" 'aviso' } }
@@ -176,7 +200,7 @@ while (-not (Test-Path $alto)) {
         $cfgGPU.FrenoAplicado = $true
         $cfgGPU.FrenoMHz = $freno.MHz
         Guardar-Json (Get-RutaDatos 'gpu-ajustes.json') $cfgGPU
-        Escribir-Log ('[freno] la gráfica pasó de {0} °C durante {1} s seguidos (máx. {2} °C); baja a {3} MHz desde las {4}' -f $freno.TempC, $freno.Segundos, $freno.MaxVisto, $freno.MHz, (Get-Date -Format 'HH:mm:ss')) 'aviso'
+        Escribir-Log ('[freno] la gráfica pasó de {0} °C durante {1} s seguidos (máx. {2} °C); baja a {3} MHz desde las {4}{5}' -f $freno.TempC, $freno.Segundos, $freno.MaxVisto, $freno.MHz, (Get-Date -Format 'HH:mm:ss'), $(if ($Script:VentMax) { $(if ($Script:VentArriba) { ' (con los ventiladores al máximo)' } else { ' (antes de subir los ventiladores)' }) } else { '' })) 'aviso'
     }
     if ($reponer) {
         & $smi -lgc "0,$limAhora" 2>&1 | Out-Null
@@ -186,6 +210,10 @@ while (-not (Test-Path $alto)) {
     if (((Get-Date) - $inicio).TotalHours -gt 6) { break }
     Start-Sleep -Milliseconds 1000
 }
+# Si el registrador para con los ventiladores al máximo, vuelven a lo de Boost antes de salir.
+# Recovery espera a que el registrador termine y después los deja como estaban antes de Boost,
+# así que, aunque Recovery no pueda devolverlos (sin permiso de administrador), no quedan al máximo.
+if ($Script:VentArriba) { try { [void](Cambiar-VentiladoresJuego 'bajar' '' $ventCal) } catch { } }
 # Por si una versión anterior dejó alguna superposición en prioridad alta
 try { Bajar-Superposiciones $cambiosJuego } catch { }
 Remove-Item $alto -Force -ErrorAction SilentlyContinue

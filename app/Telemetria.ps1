@@ -335,3 +335,54 @@ function Paso-Vigilante($V, [string]$Ruta, [int]$Segundos = 5) {
     return $false
 }
 
+# 0.1.35: juego exigente para los ventiladores. Cuenta como exigente el juego que lleva la gráfica
+# al 95 % o más y caliente (desde $UmbralC) en $Necesarios de los últimos $Ventana segundos (30 de 45:
+# antes de que el freno de calor, que pide 30 s seguidos por encima de su límite, llegue a actuar).
+# Un segundo sin juego o con otra app delante cuenta como segundo que no cumple; el juego solo se da
+# por cerrado tras 30 s sin juego y por cambiado tras 10 s seguidos con otro. Devuelve 'subir' esa
+# vez, 'bajar' al cerrarse o cambiarse el juego con los ventiladores arriba, y $null el resto.
+# También sube si, con el juego en marcha, la racha del freno de calor llega a $RachaParaSubir segundos
+# (normalmente sube antes; esto es por si la gráfica ya venía caliente). Con los ventiladores arriba,
+# si la gráfica pasa 60 s seguidos por debajo del 50 % (el juego ya no la exige), también bajan.
+function Nuevo-Exigencia { return [pscustomobject]@{ Ruta = ''; Muestras = @(); Subidos = $false; SinJuego = 0; Otra = ''; RachaOtra = 0; Baja = 0 } }
+function Agregar-MuestraExigencia($E, [bool]$Si, [int]$Ventana) {
+    $E.Muestras = @(@(@($E.Muestras) + @($Si)) | Select-Object -Last $Ventana)
+}
+function Paso-Exigencia($E, [string]$Ruta, $GpuUso, $GpuC, [int]$UmbralC = 75, [int]$Necesarios = 30, [int]$Ventana = 45, [int]$RachaFreno = 0, [int]$RachaParaSubir = 20) {
+    if (-not $Ruta) {
+        $E.SinJuego++; $E.Otra = ''; $E.RachaOtra = 0
+        if ($E.SinJuego -ge 30) {
+            $sub = [bool]$E.Subidos
+            $E.Ruta = ''; $E.Muestras = @(); $E.Subidos = $false; $E.SinJuego = 0; $E.Baja = 0
+            if ($sub) { return 'bajar' }
+            return $null
+        }
+        if ($E.Ruta -and -not $E.Subidos) { Agregar-MuestraExigencia $E $false $Ventana }
+        return $null
+    }
+    $E.SinJuego = 0
+    if ($E.Ruta -and $Ruta -ne $E.Ruta) {
+        if ($Ruta -ne $E.Otra) { $E.Otra = $Ruta; $E.RachaOtra = 0 }
+        $E.RachaOtra++
+        if ($E.RachaOtra -lt 10) {
+            if (-not $E.Subidos) { Agregar-MuestraExigencia $E $false $Ventana }
+            return $null
+        }
+        $sub = [bool]$E.Subidos
+        $E.Ruta = $Ruta; $E.Muestras = @(); $E.Subidos = $false; $E.Otra = ''; $E.RachaOtra = 0; $E.Baja = 0
+        if ($sub) { return 'bajar' }
+    } else {
+        if (-not $E.Ruta) { $E.Ruta = $Ruta }
+        $E.Otra = ''; $E.RachaOtra = 0
+    }
+    if ($E.Subidos) {
+        $usoBajo = ($null -ne $GpuUso -and "$GpuUso" -ne '' -and [double]$GpuUso -lt 50)
+        if ($usoBajo) { $E.Baja++ } else { $E.Baja = 0 }
+        if ($E.Baja -ge 60) { $E.Subidos = $false; $E.Baja = 0; $E.Muestras = @(); return 'bajar' }
+        return $null
+    }
+    $si = ($null -ne $GpuUso -and $null -ne $GpuC -and "$GpuUso" -ne '' -and "$GpuC" -ne '' -and [double]$GpuUso -ge 95 -and [double]$GpuC -ge $UmbralC)
+    Agregar-MuestraExigencia $E $si $Ventana
+    if (@($E.Muestras | Where-Object { $_ }).Count -ge $Necesarios -or $RachaFreno -ge $RachaParaSubir) { $E.Subidos = $true; return 'subir' }
+    return $null
+}

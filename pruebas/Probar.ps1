@@ -1215,6 +1215,136 @@ $fnVis = [regex]::Match($codAcc8, '(?s)function Aplicar-Visual \{.*?\n\}').Value
 Comprobar 'Boost ya no apaga "Mostrar animaciones" (área de cliente)' ($fnVis -and $fnVis -notmatch 'PonerAreaCliente' -and $fnVis -match 'PonerAnimacion\(0\)')
 Comprobar 'Recovery la devuelve solo si un diario viejo la había apagado' ($codAcc8 -match "-contains 'AreaAntes'\) \{ \`$ok = \(\[ModoJuegoB\.Visual\]::PonerAreaCliente")
 
+# ---------- 0.1.35) Ventiladores al máximo en juegos exigentes ----------
+$cy = 'D:\Games\Cyberpunk 2077\bin\x64\Cyberpunk2077.exe'; $fn = 'C:\Epic Games\Fortnite\FortniteClient-Win64-Shipping.exe'
+$ex = Nuevo-Exigencia; $evs = @()
+for ($i = 0; $i -lt 29; $i++) { $evs += , (Paso-Exigencia $ex $cy 99 79 75) }
+Comprobar 'exigencia (0.1.35): menos de 30 segundos al tope no sube los ventiladores' (@($evs | Where-Object { $_ }).Count -eq 0 -and -not $ex.Subidos)
+Comprobar 'exigencia (0.1.35): al segundo 30 al tope y caliente, sube una sola vez (antes de los 30 s seguidos del freno)' ((Paso-Exigencia $ex $cy 99 79 75) -eq 'subir' -and $ex.Subidos -and $null -eq (Paso-Exigencia $ex $cy 99 79 75) -and $null -eq (Paso-Exigencia $ex $cy 40 60 75))
+$baj = @(); for ($i = 0; $i -lt 30; $i++) { $baj += , (Paso-Exigencia $ex '' $null $null 75) }
+Comprobar 'exigencia (0.1.35): con el juego cerrado 30 s, vuelven a lo de Boost' (@($baj | Where-Object { $_ }).Count -eq 1 -and $baj[29] -eq 'bajar' -and -not $ex.Subidos)
+$ex2 = Nuevo-Exigencia; for ($i = 0; $i -lt 30; $i++) { [void](Paso-Exigencia $ex2 $cy 99 79 75) }
+$r2 = @(); for ($i = 0; $i -lt 10; $i++) { $r2 += , (Paso-Exigencia $ex2 $fn 70 70 75) }
+Comprobar 'exigencia (0.1.35): con otro juego 10 s seguidos, bajan y se vuelve a medir el nuevo' ($r2[9] -eq 'bajar' -and @($r2 | Where-Object { $_ }).Count -eq 1 -and -not $ex2.Subidos -and $ex2.Ruta -eq $fn)
+$ex2b = Nuevo-Exigencia; for ($i = 0; $i -lt 30; $i++) { [void](Paso-Exigencia $ex2b $cy 99 79 75) }
+$r2b = @(); for ($i = 0; $i -lt 600; $i++) { $r = if ($i % 120 -eq 0) { $fn } else { $cy }; $r2b += , (Paso-Exigencia $ex2b $r 99 79 75) }
+Comprobar 'exigencia (0.1.35): otra app delante un segundo no baja ni sube los ventiladores' (@($r2b | Where-Object { $_ }).Count -eq 0 -and $ex2b.Subidos)
+$ex2c = Nuevo-Exigencia; $r2c = @(); for ($i = 0; $i -lt 300; $i++) { $r = if ($i % 45 -eq 44) { '' } else { $cy }; $r2c += , (Paso-Exigencia $ex2c $r 99 80 75) }
+Comprobar 'exigencia (0.1.35): un segundo sin lectura del juego no borra lo medido' (@($r2c | Where-Object { $_ -eq 'subir' }).Count -eq 1 -and $r2c[29] -eq 'subir')
+$ex3 = Nuevo-Exigencia; $r3 = @(); for ($i = 0; $i -lt 300; $i++) { $u = if ($i % 25 -eq 0) { 97 } else { 78 }; $r3 += , (Paso-Exigencia $ex3 $fn $u 76 75) }
+Comprobar 'exigencia (0.1.35): un juego como Fortnite (gráfica al 78 %) nunca sube los ventiladores' (@($r3 | Where-Object { $_ }).Count -eq 0)
+$ex4 = Nuevo-Exigencia; $r4 = @(); for ($i = 0; $i -lt 120; $i++) { $r4 += , (Paso-Exigencia $ex4 $cy 99 70 75) }
+Comprobar 'exigencia (0.1.35): gráfica al tope pero fresca no sube los ventiladores' (@($r4 | Where-Object { $_ }).Count -eq 0)
+$ex5 = Nuevo-Exigencia; $r5 = @(); for ($i = 0; $i -lt 120; $i++) { $r5 += , (Paso-Exigencia $ex5 $cy $null 85 75) }
+$ex5b = Nuevo-Exigencia; $r5b = @(); for ($i = 0; $i -lt 120; $i++) { $r5b += , (Paso-Exigencia $ex5b $cy '' '' 75) }
+Comprobar 'exigencia (0.1.35): sin lectura de la gráfica no se sube nada' (@($r5 | Where-Object { $_ }).Count -eq 0 -and @($r5b | Where-Object { $_ }).Count -eq 0)
+$ex6 = Nuevo-Exigencia; $r6 = @(); for ($i = 0; $i -lt 45; $i++) { $u = if ($i % 3 -eq 2) { 50 } else { 99 }; $r6 += , (Paso-Exigencia $ex6 $cy $u 80 75) }
+Comprobar 'exigencia (0.1.35): 30 de 45 segundos al tope cuenta aunque no sean seguidos' (@($r6 | Where-Object { $_ -eq 'subir' }).Count -eq 1 -and $r6[43] -eq 'subir')
+$ex7 = Nuevo-Exigencia; $r7 = @(); for ($i = 0; $i -lt 300; $i++) { $u = if ($i % 2 -eq 0) { 99 } else { 60 }; $r7 += , (Paso-Exigencia $ex7 $cy $u 80 75) }
+Comprobar 'exigencia (0.1.35): la mitad del tiempo al tope no basta' (@($r7 | Where-Object { $_ }).Count -eq 0)
+$acer35 = Equipo '01-acer-nitro-v15-rtx4050'
+$cal35 = [pscustomobject]@{ Sesiones = 31; CPU_p95 = 68.4; CPU_seg90 = 0; GPU_p95 = 75.8 }
+$pl35 = New-PlanOptimizacion -Perfil $acer35 -Nivel 3 -Calibracion $cal35
+Comprobar 'plan (0.1.35): con ventiladores de Acer el registrador puede subirlos al máximo' ((Accion $pl35 'Registrador').Parametros.VentiladoresMax -eq $true -and (Accion $pl35 'VentiladoresAcer').Texto -match 'al máximo mientras un juego lleve la gráfica al tope')
+$ids35 = @($pl35.Acciones | ForEach-Object { $_.Id })
+Comprobar 'plan (0.1.35): los ventiladores se ponen antes que el registrador (Recovery para el registrador antes de devolverlos)' ([array]::IndexOf($ids35, 'VentiladoresAcer') -ge 0 -and [array]::IndexOf($ids35, 'VentiladoresAcer') -lt [array]::IndexOf($ids35, 'Registrador'))
+$pl35b = New-PlanOptimizacion -Perfil $acer35 -Nivel 3 -Calibracion $cal35 -Config ([pscustomobject]@{ PantallaExterna = 'auto'; CerrarClaude = $true; Ventiladores = $false; TeclaMonitor = ''; RTSSFueraEpic = $false; PantallaJuegos = @() })
+Comprobar 'plan (0.1.35): con "Controlar ventiladores" apagado no se tocan' ((Accion $pl35b 'Registrador').Parametros.VentiladoresMax -eq $false -and -not (Accion $pl35b 'VentiladoresAcer'))
+$pl354 = New-PlanOptimizacion -Perfil $acer35 -Nivel 4 -Calibracion $cal35
+Comprobar 'plan (0.1.35): nivel Fresco (silencio), nivel 2 y equipos sin control de Acer no los suben' ((Accion $pl354 'Registrador').Parametros.VentiladoresMax -eq $false -and (Accion $pl354 'VentiladoresAcer').Texto -notmatch 'al máximo' -and (Accion (New-PlanOptimizacion -Perfil $acer35 -Nivel 2 -Calibracion $cal35) 'Registrador').Parametros.VentiladoresMax -eq $false -and (Accion (New-PlanOptimizacion -Perfil (Equipo '04-laptop-rtx4070') -Nivel 3 -Calibracion $cal35) 'Registrador').Parametros.VentiladoresMax -eq $false)
+Comprobar 'plan (0.1.35): en la primera partida de prueba no se suben (mide el equipo como es)' ((Accion (New-PlanOptimizacion -Perfil $acer35 -Nivel 3) 'Registrador').Parametros.VentiladoresMax -eq $false)
+# Aplicar-Registrador: sin cambio de ventiladores anotado en ESTA sesión, el registrador no los toca
+function Start-Process { return [pscustomobject]@{ Id = 4242; PriorityClass = 'Normal' } }
+$diaSin = [pscustomobject]@{ Cambios = @([pscustomobject]@{ Tipo = 'AppsCerradas'; Datos = $null }) }
+[void](Aplicar-Registrador -Accion (Accion $pl35 'Registrador') -Diario $diaSin -Perfil $acer35)
+$ajSin = Leer-Json (Get-RutaDatos 'registrador-ajustes.json')
+$diaCon = [pscustomobject]@{ Cambios = @([pscustomobject]@{ Tipo = 'VentiladoresAcer'; Datos = [pscustomobject]@{ Antes = [pscustomobject]@{ ModoCPU = 1; ModoGPU = 1; Perfil = 1; VelCPU = 0; VelGPU = 0 } } }) }
+[void](Aplicar-Registrador -Accion (Accion $pl35 'Registrador') -Diario $diaCon -Perfil $acer35)
+$ajCon = Leer-Json (Get-RutaDatos 'registrador-ajustes.json')
+$diaNulo = [pscustomobject]@{ Cambios = @([pscustomobject]@{ Tipo = 'VentiladoresAcer'; Datos = [pscustomobject]@{ Antes = $null } }) }
+[void](Aplicar-Registrador -Accion (Accion $pl35 'Registrador') -Diario $diaNulo -Perfil $acer35)
+$ajNulo = Leer-Json (Get-RutaDatos 'registrador-ajustes.json')
+Remove-Item Function:\Start-Process
+Comprobar 'registrador (0.1.35): solo sube los ventiladores si Boost los anotó en esta sesión (Recovery los devuelve)' ($ajSin.VentiladoresMax -eq $false -and $ajCon.VentiladoresMax -eq $true -and $ajNulo.VentiladoresMax -eq $false -and (Accion $pl35 'Registrador').Parametros.VentiladoresMax -eq $true)
+$codReg35 = Get-Content (Join-Path $raiz 'app\Registrador.ps1') -Raw
+Comprobar 'registrador (0.1.35): solo con la calibración de ventiladores y nunca si Recovery pidió parar' ($codReg35 -match 'VentiladoresMax -and \(Test-CalibracionVentiladores \$ventCal\)' -and $codReg35 -match 'if \(\$Script:VentMax -and -not \(Test-Path \$alto\)\)' -and $codReg35 -match 'if \(\$ev -and -not \(Test-Path \$alto\)\)')
+Comprobar 'registrador (0.1.35): la columna VentMax va en todas las filas y dice lo que de verdad se puso' ($codReg35 -match 'NoteProperty VentMax \$\(if \(\$Script:VentArriba\)' -and $codReg35.IndexOf('NoteProperty VentMax') -lt $codReg35.IndexOf('Export-Csv'))
+Comprobar 'registrador (0.1.35): si actúa el freno, el registro dice si fue antes o después de subir los ventiladores' ($codReg35 -match 'antes de subir los ventiladores' -and $codReg35 -match 'con los ventiladores al máximo')
+Comprobar 'registrador (0.1.35): carga las funciones de los ventiladores de Acer' ($codReg35 -match "\. \(Join-Path \`$PSScriptRoot 'Monitor\.ps1'\)")
+$ex8 = Nuevo-Exigencia; $r8 = @(); for ($i = 0; $i -lt 40; $i++) { $racha = [math]::Max(0, $i - 5); $r8 += , (Paso-Exigencia $ex8 $cy 93 85 75 30 45 $racha 20) }
+Comprobar 'exigencia (0.1.35): con la gráfica ya caliente sube a los 20 s de racha del freno, antes de que actúe a los 30' ($r8[25] -eq 'subir' -and @($r8 | Where-Object { $_ }).Count -eq 1)
+$ex9 = Nuevo-Exigencia; $r9 = @(); for ($i = 0; $i -lt 40; $i++) { $r9 += , (Paso-Exigencia $ex9 '' 99 85 75 30 45 25 20) }
+Comprobar 'exigencia (0.1.35): la racha del freno sin juego no sube nada' (@($r9 | Where-Object { $_ }).Count -eq 0)
+# Cambiar-VentiladoresJuego con el firmware de Acer simulado
+$origLeer = ${function:Leer-VentiladoresAcer}; $origPoner = ${function:Poner-VelocidadAcer}; $origRpm = ${function:Leer-RPMAcer}; $origEsperar = ${function:Esperar}
+$Script:FanSim = [pscustomobject]@{ Modo = 3; Cpu = 86; Gpu = 86; Acepta = $true; Lee = $true; Rpm = @(5900, 5800); Llamadas = 0 }
+${function:Esperar} = { param($ms) }
+${function:Leer-VentiladoresAcer} = { if (-not $Script:FanSim.Lee) { return $null }; [pscustomobject]@{ ModoCPU = $Script:FanSim.Modo; ModoGPU = $Script:FanSim.Modo; Perfil = 4; VelCPU = $Script:FanSim.Cpu; VelGPU = $Script:FanSim.Gpu } }
+${function:Poner-VelocidadAcer} = { param($Id, $Pct) $Script:FanSim.Llamadas++; if (-not $Script:FanSim.Acepta) { return $null }; if ($Id -eq 1) { $Script:FanSim.Cpu = $Pct } else { $Script:FanSim.Gpu = $Pct }; return [uint64]0 }
+${function:Leer-RPMAcer} = { return $Script:FanSim.Rpm }
+$calV = [pscustomobject]@{ CPU = 86; GPU = 88; MaxCPU = 6900; MaxGPU = 6700 }
+$c1 = Cambiar-VentiladoresJuego 'subir' $cy $calV
+Comprobar 'ventiladores (0.1.35): suben al máximo y lo confirman leyendo' ($c1.Arriba -and $c1.Seguir -and $Script:FanSim.Cpu -eq 100 -and $Script:FanSim.Gpu -eq 100)
+$c2 = Cambiar-VentiladoresJuego 'bajar' $cy $calV
+Comprobar 'ventiladores (0.1.35): al bajar vuelven a lo que puso Boost' (-not $c2.Arriba -and $c2.Seguir -and $Script:FanSim.Cpu -eq 86 -and $Script:FanSim.Gpu -eq 88)
+$Script:FanSim.Modo = 1; $Script:FanSim.Llamadas = 0
+$c3 = Cambiar-VentiladoresJuego 'subir' $cy $calV
+Comprobar 'ventiladores (0.1.35): si ya no están en personalizado (NitroSense), no se tocan más' (-not $c3.Arriba -and -not $c3.Seguir -and $Script:FanSim.Llamadas -eq 0)
+$Script:FanSim.Modo = 3; $Script:FanSim.Acepta = $false; $Script:FanSim.Rpm = @(5900, 5800)
+$c4 = Cambiar-VentiladoresJuego 'subir' $cy $calV
+Comprobar 'ventiladores (0.1.35): si el máximo no se confirma, no se da por puesto y no se insiste' (-not $c4.Arriba -and -not $c4.Seguir)
+$Script:FanSim.Acepta = $true; $Script:FanSim.Cpu = 86; $Script:FanSim.Gpu = 88
+${function:Poner-VelocidadAcer} = { param($Id, $Pct) return [uint64]0 }   # el firmware acepta pero no devuelve la velocidad pedida
+$Script:FanSim.Rpm = @(6800, 6600)
+$c5 = Cambiar-VentiladoresJuego 'subir' $cy $calV
+Comprobar 'ventiladores (0.1.35): también se confirma por las RPM (90 % de su máximo o más)' ($c5.Arriba -and $c5.Seguir)
+$Script:FanSim.Lee = $false
+$c6 = Cambiar-VentiladoresJuego 'subir' $cy $calV
+Comprobar 'ventiladores (0.1.35): si no se pueden leer, no se tocan' (-not $c6.Arriba -and -not $c6.Seguir)
+${function:Leer-VentiladoresAcer} = $origLeer; ${function:Poner-VelocidadAcer} = $origPoner; ${function:Leer-RPMAcer} = $origRpm; ${function:Esperar} = $origEsperar
+Comprobar 'registrador (0.1.35): al parar (también por Recovery) los devuelve a lo de Boost antes de salir' ($codReg35 -match "if \(\`$Script:VentArriba\) \{ try \{ \[void\]\(Cambiar-VentiladoresJuego 'bajar' '' \`$ventCal\)")
+# Lo aprendido de las temperaturas nunca se suaviza por los ventiladores al máximo
+$limU = [pscustomobject]@{ MHz = 2080; Factor = 0.88; FrenoC = 80 }
+$calL = [pscustomobject]@{ Sesiones = 31; CPU_p95 = 68.4; CPU_seg90 = 0; GPU_p95 = 78.3; FactorGPU = $null }
+$filasL = @(); for ($i = 0; $i -lt 1500; $i++) { $caliente = ($i -ge 760); $filasL += [pscustomobject]@{ Juego = 'Cyberpunk2077'; FPS = 60; CPU_C = 66; GPU_C = $(if ($caliente) { 76 } else { 60 }); GPU_W = 50; GPU_Uso = $(if ($caliente) { 99 } else { 40 }); GPU_MHz = 1900; CPU_Uso = 30; VRAM_MB = 5500; Freno = ''; VentMax = $(if ($i -ge 800) { 'si' } else { '' }) } }
+$resL = Resumir-Partida $filasL 86
+$aprL = Aprender-DePartida -Resumen $resL -Calibracion $calL -Perfil $acer35 -AutoajustePermitido $true -LimiteUsado $limU
+Comprobar 'aprender (0.1.35): con ventiladores al máximo tras un rato de menús, el límite de la gráfica no sube' ($resL.VentMaxSeg -eq 700 -and $aprL.Calibracion.FactorGPU -le 0.88 -and ($aprL.Notas -join ' ') -notmatch 'tuvo margen' -and ($aprL.Notas -join ' ') -match 'nunca subirlo')
+Comprobar 'aprender (0.1.35): con ventiladores al máximo, las temperaturas recordadas no bajan' ([double]$aprL.Calibracion.GPU_p95 -ge 78.3 -and [double]$aprL.Calibracion.CPU_p95 -ge 68.4)
+$aprL2 = Aprender-DePartida -Resumen $resL -Calibracion $calL -Perfil $acer35 -AutoajustePermitido $false -LimiteUsado $limU
+Comprobar 'aprender (0.1.35): ni siquiera sugiere el autoajuste por esa partida' (($aprL2.Notas -join ' ') -notmatch 'Permitir autoajuste')
+$filasH = @($filasL | ForEach-Object { $x = $_ | Select-Object *; if ($x.VentMax -eq 'si') { $x.GPU_C = 84; $x.Freno = '' }; $x })
+$aprH = Aprender-DePartida -Resumen (Resumir-Partida $filasH 86) -Calibracion $calL -Perfil $acer35 -AutoajustePermitido $true -LimiteUsado $limU
+Comprobar 'aprender (0.1.35): si aun así se calentó, sí puede bajar el límite y subir la temperatura recordada' ($aprH.Calibracion.FactorGPU -lt 0.88 -and [double]$aprH.Calibracion.GPU_p95 -gt 78.3)
+$filasN = @(); for ($i = 0; $i -lt 400; $i++) { $filasN += [pscustomobject]@{ Juego = 'Cyberpunk2077'; FPS = 60; CPU_C = 70; GPU_C = $(if ($i -ge 160) { 70 } else { 80 }); GPU_W = 50; GPU_Uso = 99; GPU_MHz = $(if ($i -ge 160) { 2050 } else { 1900 }); CPU_Uso = 30; VRAM_MB = 5500; Freno = ''; VentMax = $(if ($i -ge 160) { 'si' } else { '' }) } }
+$resN = Resumir-Partida $filasN 86
+Comprobar 'aprender (0.1.35): el percentil caliente es el mayor entre toda la partida y los segundos normales' ($resN.GPU_p95 -eq 80 -and $resN.VentMaxSeg -eq 240)
+Comprobar 'aprender (0.1.35): la velocidad real de la gráfica no se mide con los ventiladores al máximo' ($resN.GPU_MHzCarga -eq 1900)
+$filasV = @($filasN | ForEach-Object { $x = $_ | Select-Object * -ExcludeProperty VentMax; $x })
+$resV = Resumir-Partida $filasV 86
+$aprV = Aprender-DePartida -Resumen $resV -Calibracion $calL -Perfil $acer35 -AutoajustePermitido $true -LimiteUsado $limU
+Comprobar 'aprender (0.1.35): partidas viejas sin la columna VentMax se aprenden igual que antes' ($resV.VentMaxSeg -eq 0 -and $resV.GPU_p95 -ge 79 -and ($aprV.Notas -join ' ') -notmatch 'nunca subirlo')
+$linV = @(Get-LineasFinalRestauracion @() $resN $null)
+Comprobar 'recovery (0.1.35): el resumen dice cuántos minutos estuvieron los ventiladores al máximo' (($linV.Texto -join ' ') -match 'Ventiladores al máximo: 4 min')
+# Quién es el juego: la app con más FPS; un lanzador medido primero no se queda con el juego
+$lz = 'C:\Program Files\Lanzador\Lanzador.exe'
+$ex10 = Nuevo-Exigencia; $r10 = @()
+for ($i = 0; $i -lt 700; $i++) {
+    if ($i -lt 20) { $r10 += , (Paso-Exigencia $ex10 $lz 30 50 75) }
+    elseif ($i -lt 400) { $r10 += , (Paso-Exigencia $ex10 $cy 99 80 75) }
+    else { $r10 += , (Paso-Exigencia $ex10 $lz 10 55 75) }
+}
+$sub10 = @(0..699 | Where-Object { $r10[$_] -eq 'subir' }); $baj10 = @(0..699 | Where-Object { $r10[$_] -eq 'bajar' })
+Comprobar 'exigencia (0.1.35): si el lanzador se mide primero, el juego lo reemplaza y al cerrarlo bajan' ($sub10.Count -eq 1 -and $sub10[0] -gt 29 -and $sub10[0] -lt 400 -and $baj10.Count -eq 1 -and $baj10[0] -ge 400 -and $baj10[0] -lt 470)
+$ex11 = Nuevo-Exigencia; for ($i = 0; $i -lt 30; $i++) { [void](Paso-Exigencia $ex11 $cy 99 80 75) }
+$r11 = @(); for ($i = 0; $i -lt 60; $i++) { $r11 += , (Paso-Exigencia $ex11 $cy 30 60 75) }
+Comprobar 'exigencia (0.1.35): con la gráfica un minuto por debajo del 50 %, bajan aunque el juego siga' ($ex11.Subidos -eq $false -and $r11[59] -eq 'bajar' -and @($r11 | Where-Object { $_ }).Count -eq 1)
+$codReg35d = Get-Content (Join-Path $raiz 'app\Registrador.ps1') -Raw
+Comprobar 'registrador (0.1.35): la racha para subir es 10 s menos que la del freno y respeta el aviso de parar' ($codReg35d -match '\[int\]\$freno\.Segundos - 10' -and $codReg35d -match 'Cambiar-VentiladoresJuego \$ev .* \$ventCal \$alto')
+$pl35p = New-PlanOptimizacion -Perfil $acer35 -Nivel 3
+Comprobar 'plan (0.1.35): el texto solo promete el máximo cuando de verdad se puede' ((Accion $pl35p 'VentiladoresAcer').Texto -notmatch 'al máximo' -and (Get-LineasLimitesEquipo $acer35 $null) -match 'en el nivel Equilibrado')
+Comprobar 'equipo de pruebas 01 (0.1.35): Acer Nitro ANV15-41 con discos de 2 TB y 512 GB' ($acer35.Modelo -eq 'Nitro ANV15-41' -and @($acer35.Discos).Count -eq 2)
+
 Remove-Item $datos -Recurse -Force -ErrorAction SilentlyContinue
 Write-Host ''
 Write-Host ("Resultado: {0} comprobaciones bien, {1} fallas" -f $Script:ok, $Script:mal) -ForegroundColor $(if ($Script:mal) { 'Red' } else { 'Green' })

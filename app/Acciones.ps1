@@ -483,6 +483,12 @@ function Aplicar-Registrador {
             $par = $par | Select-Object *
             $par | Add-Member -Force NoteProperty CarpetasEpic @($carpetas)
         }
+        # 0.1.35: los ventiladores solo se suben si en ESTA sesión Boost los puso en personalizado y lo
+        # anotó en el diario (así Recovery los devuelve). Si no, el registrador no los toca.
+        if ($par.VentiladoresMax) {
+            $ventSesion = @(@(Como-Arreglo $Diario.Cambios) | Where-Object { $_.Tipo -eq 'VentiladoresAcer' -and $_.Datos -and $null -ne $_.Datos.Antes })
+            if ($ventSesion.Count -eq 0) { $par = $par | Select-Object *; $par.VentiladoresMax = $false }
+        }
         Guardar-Json (Get-RutaDatos 'registrador-ajustes.json') $par
     }
     # 0.1.33: si quedó algo sin deshacer de una partida anterior (un Recovery que falló), se deshace

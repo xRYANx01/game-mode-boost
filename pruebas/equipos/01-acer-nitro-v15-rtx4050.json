@@ -59,12 +59,16 @@
   "Discos": [
     {
       "Tipo": "SSD",
+      "TamanoGB": 2000
+    },
+    {
+      "Tipo": "SSD",
       "TamanoGB": 512
     }
   ],
   "Windows": {
     "Nombre": "Microsoft Windows 11 Home",
-    "Build": 26100
+    "Build": 26300
   },
   "Herramientas": {
     "Afterburner": "C:\\Program Files (x86)\\MSI Afterburner\\MSIAfterburner.exe",

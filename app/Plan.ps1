@@ -71,8 +71,8 @@ function Get-LineasLimitesEquipo($Perfil, $CalVentiladores) {
     }
     if ($Perfil.ControlVentiladores -eq 'Acer') {
         if ($CalVentiladores -and [int]$CalVentiladores.MaxCPU -gt 0 -and [int]$CalVentiladores.MaxGPU -gt 0) {
-            $l += ('Ventiladores: máximo medido CPU {0} RPM y GPU {1} RPM; Boost los deja en un {2} % de eso' -f [int]$CalVentiladores.MaxCPU, [int]$CalVentiladores.MaxGPU, [int][math]::Round(100 * $Script:FraccionObjetivoVent))
-        } else { $l += ('Ventiladores: su máximo se mide la primera vez que Boost los controla; luego los deja en un {0} % de eso' -f [int][math]::Round(100 * $Script:FraccionObjetivoVent)) }
+            $l += ('Ventiladores: máximo medido CPU {0} RPM y GPU {1} RPM; Boost los deja en un {2} % de eso (en el nivel Equilibrado, al máximo si un juego lleva la gráfica al tope y caliente)' -f [int]$CalVentiladores.MaxCPU, [int]$CalVentiladores.MaxGPU, [int][math]::Round(100 * $Script:FraccionObjetivoVent))
+        } else { $l += ('Ventiladores: su máximo se mide la primera vez que Boost los controla; luego los deja en un {0} % de eso (en el nivel Equilibrado, al máximo si un juego lleva la gráfica al tope y caliente)' -f [int][math]::Round(100 * $Script:FraccionObjetivoVent)) }
     }
     return $l
 }
@@ -215,9 +215,11 @@ function New-PlanOptimizacion {
             Texto = 'Que Windows no apague los puertos USB para ahorrar energía (sin cortes en mando, ratón o auriculares)'; Parametros = $null })
     }
 
-    if ($laptop -and $Nivel -ge 3 -and $Perfil.ControlVentiladores -eq 'Acer' -and $Config.Ventiladores -ne $false) {
+    $ventAcer = [bool]($laptop -and $Nivel -ge 3 -and $Perfil.ControlVentiladores -eq 'Acer' -and $Config.Ventiladores -ne $false)
+    $ventMax = [bool]($ventAcer -and $Nivel -eq 3 -and $Calibracion -and [int]$Calibracion.Sesiones -ge 1)
+    if ($ventAcer) {
         [void]$acciones.Add([pscustomobject]@{ Id = 'VentiladoresAcer'; Admin = $true
-            Texto = 'Ventiladores en personalizado (un 86 % de lo que da cada uno en este equipo, sin llegar al máximo) y modo Rendimiento de Acer'; Parametros = $null })
+            Texto = "Ventiladores en personalizado (un 86 % de lo que da cada uno en este equipo) y modo Rendimiento de Acer$(if ($ventMax) { '; al máximo mientras un juego lleve la gráfica al tope y caliente' })"; Parametros = $null })
     }
 
     $imp = Get-ImpulsoCPU $Perfil $Nivel $Calibracion
@@ -274,7 +276,7 @@ function New-PlanOptimizacion {
 
     [void]$acciones.Add([pscustomobject]@{ Id = 'Registrador'; Admin = $false
         Texto = $(if ($Nivel -ge 2) { 'Registro automático de la partida y ayuda al juego al detectarlo (gráfica dedicada; de Epic y Steam cierra el lanzador que el juego no usa)' } else { 'Registro automático de la partida (FPS, temperaturas, uso)' })
-        Parametros = [pscustomobject]@{ Vigilar = ($Nivel -ge 2); Hibrida = [bool]$Perfil.Hibrida; CerrarTienda = ($Nivel -ge 2) } })
+        Parametros = [pscustomobject]@{ Vigilar = ($Nivel -ge 2); Hibrida = [bool]$Perfil.Hibrida; CerrarTienda = ($Nivel -ge 2); VentiladoresMax = $ventMax } })
 
     # ---------- Avisos (cosas que el usuario debe saber antes de jugar) ----------
     $pruebaInicial = (-not $Calibracion -or [int]$Calibracion.Sesiones -lt 1)

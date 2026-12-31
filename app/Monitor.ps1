@@ -348,3 +348,40 @@ function Restaurar-VentiladoresAcer($Datos) {
     $d = Leer-VentiladoresAcer
     return [bool]($d -and $d.ModoCPU -eq $cpu -and $d.ModoGPU -eq $gpu -and $d.Perfil -eq [int]$a.Perfil)
 }
+
+# 0.1.35: ventiladores al máximo mientras un juego exigente lleva la gráfica al tope ('subir'), o de
+# vuelta a lo que puso Boost ('bajar'). Solo si siguen en personalizado (los puso Boost en esta
+# sesión). La subida se confirma leyendo la velocidad pedida o las RPM; si no se confirma, se
+# vuelve a lo de Boost. Devuelve Arriba (quedaron al máximo) y Seguir ($false: no tocarlos más).
+function Cambiar-VentiladoresJuego([string]$Que, [string]$Ruta, $Cal, [string]$Alto = '') {
+    $estado = Leer-VentiladoresAcer
+    if (-not $estado) { Esperar 500; $estado = Leer-VentiladoresAcer }
+    if (-not $estado -or $estado.ModoCPU -ne 3 -or $estado.ModoGPU -ne 3) {
+        Escribir-Log '[ventiladores] no están en personalizado o no responden: Boost no los cambia más en esta partida' 'aviso'
+        return [pscustomobject]@{ Arriba = $false; Seguir = $false }
+    }
+    $nombre = if ($Ruta) { [IO.Path]::GetFileName($Ruta) } else { 'el juego' }
+    if ($Que -eq 'subir') {
+        [void](Poner-VelocidadAcer 1 100); [void](Poner-VelocidadAcer 4 100)
+        $ok = $false
+        for ($n = 0; $n -lt 4 -and -not $ok; $n++) {
+            Esperar 1500
+            if ($Alto -and (Test-Path $Alto)) { break }   # Recovery pidió parar: se bajan abajo y Recovery termina
+            $d = Leer-VentiladoresAcer
+            if ($d -and [int]$d.VelCPU -ge 100 -and [int]$d.VelGPU -ge 100) { $ok = $true; break }
+            $rpm = @(Leer-RPMAcer)
+            if ($rpm.Count -ge 2 -and [int]$Cal.MaxCPU -gt 0 -and [int]$Cal.MaxGPU -gt 0 -and [int]$rpm[0] -ge [int]$Cal.MaxCPU * 0.9 -and [int]$rpm[1] -ge [int]$Cal.MaxGPU * 0.9) { $ok = $true }
+        }
+        if ($ok) {
+            Escribir-Log "[ventiladores] $nombre lleva la gráfica al tope y caliente: ventiladores al máximo (Recovery los devuelve)"
+            return [pscustomobject]@{ Arriba = $true; Seguir = $true }
+        }
+        [void](Poner-VelocidadAcer 1 ([int]$Cal.CPU)); [void](Poner-VelocidadAcer 4 ([int]$Cal.GPU))
+        Escribir-Log '[ventiladores] no confirmaron el máximo: se dejan como los puso Boost y no se cambian más en esta partida' 'aviso'
+        return [pscustomobject]@{ Arriba = $false; Seguir = $false }
+    }
+    $a = Poner-VelocidadAcer 1 ([int]$Cal.CPU); $b = Poner-VelocidadAcer 4 ([int]$Cal.GPU)
+    $bien = ($null -ne $a -and $null -ne $b)
+    Escribir-Log ("[ventiladores] {0}: ventiladores otra vez al {1} %/{2} %{3}" -f $nombre, [int]$Cal.CPU, [int]$Cal.GPU, $(if ($bien) { '' } else { ' (no respondieron; Recovery los devuelve)' })) $(if ($bien) { 'info' } else { 'aviso' })
+    return [pscustomobject]@{ Arriba = (-not $bien); Seguir = $bien }
+}

@@ -378,6 +378,7 @@ function Get-LineasFinalRestauracion($Resultados, $Resumen, $Aprendizaje) {
         if ($null -ne $Resumen.FPS_media) { $res += [pscustomobject]@{ Texto = ('FPS: {0} de media, {1} como máximo' -f $Resumen.FPS_media, $Resumen.FPS_max); Tipo = 'info' } }
         if ($null -ne $Resumen.CPU_max) { $res += [pscustomobject]@{ Texto = ('Procesador: {0} °C de media, {1} °C como máximo' -f $Resumen.CPU_media, $Resumen.CPU_max); Tipo = 'info' } }
         if ($null -ne $Resumen.GPU_max) { $res += [pscustomobject]@{ Texto = ('Gráfica: {0} °C de media, {1} °C como máximo' -f $Resumen.GPU_media, $Resumen.GPU_max); Tipo = 'info' } }
+        if ($Resumen.PSObject.Properties.Name -contains 'VentMaxSeg' -and [int]$Resumen.VentMaxSeg -gt 0) { $res += [pscustomobject]@{ Texto = ('Ventiladores al máximo: {0} min (la gráfica iba al tope y caliente)' -f [math]::Max(1, [int][math]::Round([int]$Resumen.VentMaxSeg / 60))); Tipo = 'info' } }
         if ($Resumen.Freno) { $res += [pscustomobject]@{ Texto = 'El freno de la gráfica se activó por calor.'; Tipo = 'aviso' } }
     }
     if ($Aprendizaje) { foreach ($n in $Aprendizaje.Notas) { $res += [pscustomobject]@{ Texto = "- $n"; Tipo = 'info' } } }
