@@ -386,3 +386,22 @@ function Paso-Exigencia($E, [string]$Ruta, $GpuUso, $GpuC, [int]$UmbralC = 75, [
     if (@($E.Muestras | Where-Object { $_ }).Count -ge $Necesarios -or $RachaFreno -ge $RachaParaSubir) { $E.Subidos = $true; return 'subir' }
     return $null
 }
+
+# 0.1.37: cuándo para el registrador por tiempo. Antes paraba siempre a las 6 horas, aunque se
+# siguiera jugando (Cyberpunk 31 dic: 5 h sin datos). Ahora, pasadas las 6 horas, sigue mientras
+# haya un juego abierto y para cuando lleva 30 minutos sin ninguno. Tope fijo de 24 horas.
+# Devuelve '' (seguir), 'sin-juego', 'nunca-juego' (RivaTuner no midió ninguno) o 'tope'.
+function Paso-DuracionRegistro([datetime]$Inicio, $UltimoJuegoVisto, [datetime]$Ahora, [double]$Horas = 6, [double]$SinJuegoMin = 30, [double]$MaxHoras = 24) {
+    $t = ($Ahora - $Inicio).TotalHours
+    if ($t -gt $MaxHoras) { return 'tope' }
+    if ($t -le $Horas) { return '' }
+    if ($null -eq $UltimoJuegoVisto) { return 'nunca-juego' }
+    if (($Ahora - [datetime]$UltimoJuegoVisto).TotalMinutes -ge $SinJuegoMin) { return 'sin-juego' }
+    return ''
+}
+
+# 0.1.37: programas que RivaTuner puede medir pero no son juegos: no mantienen vivo el registro.
+$Script:NoSonJuegoRegistro = '(?i)\\(chrome|msedge|msedgewebview2|firefox|brave|opera|opera_gx|vivaldi|floorp|librewolf|waterfox|thorium|Discord|Spotify|Teams|ms-teams|Zoom|Claude|EpicGamesLauncher|steam|EADesktop|upc|UbisoftConnect|GalaxyClient|RiotClientServices|Battle\.net)\.exe$'
+function Hay-JuegoParaRegistro($Apps) {
+    return (@(@($Apps) | Where-Object { $_ -and [string]$_.Ruta -and [string]$_.Ruta -notmatch $Script:NoSonJuegoRegistro }).Count -gt 0)
+}

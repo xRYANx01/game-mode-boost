@@ -1,5 +1,13 @@
 # Cambios
 
+## 0.1.37 (1 ene 2027) - El registro de la partida ya no se corta a las 6 horas
+- **Por qué:** el 31 dic Boost estuvo activo más de 11 horas con Cyberpunk 2077, pero el registro de la partida paró a las 6 horas por seguridad. Se perdieron 5 horas de datos, y con el registro paraban también el freno de calor, el guardián del límite de la gráfica y los ventiladores al máximo.
+- **Qué cambia:** pasadas las 6 horas, el registro sigue mientras RivaTuner mida un juego. En el menú de pausa de Cyberpunk lo siguió midiendo; si minimizas el juego, puede dejar de medirlo. Cuando pasan 30 minutos sin ningún juego medido, el registro para, y nunca pasa de 24 horas. Al parar por tiempo, el registro de Boost dice el motivo, y Boost sigue activo hasta que pulses Recovery.
+- **Solo cuentan los juegos:** los navegadores, Discord, Spotify, Teams, Zoom, Claude y las tiendas (Steam, Epic, EA, Ubisoft, GOG, Riot, Battle.net) no mantienen vivo el registro aunque RivaTuner los mida.
+- **Sin MSI Afterburner y RivaTuner** Boost no ve los juegos, así que el registro para a las 6 horas, como antes.
+- **Partidas largas:** un día entero de registro ocupa unos 10 MB. Recovery resume la partida más rápido que antes, pero con una partida de 24 horas puede tardar alrededor de medio minuto en "Resumiendo la partida". El resultado del resumen es el mismo que antes.
+- Nada más cambia: los ventiladores, Quick Share, los avisos de logros y los programas que se cierran siguen igual que en la 0.1.36.
+
 ## 0.1.36 (30 dic 2026) - Quick Share ya no se reabre a mitad de partida
 - **Por qué:** en Fortnite (27 y 30 dic) el juego pasó solo a ventana y se quedó sin sonido hasta pulsar Alt+Tab. La causa fue Quick Share de Google: Boost lo cierra al activarse, pero una tarea programada de Google ("Quick Share Relaunch") lo vuelve a abrir cada 15 minutos, y al abrirse en plena partida le quitaba el foco al juego dos segundos después.
 - **Qué cambia:** al activar Boost, antes de cerrar ningún programa, esa tarea se pausa (se deshabilita) y queda anotada. Game Mode Recovery la vuelve a encender y vuelve a abrir Quick Share, como antes.

@@ -1386,6 +1386,38 @@ $codAcc36 = Get-Content (Join-Path $raiz 'app\Acciones.ps1') -Raw; $codRes36 = G
 Comprobar 'tareas (0.1.36): Recovery la devuelve y pide administrador si hace falta' ($codAcc36 -match "'TareasPausadas' \{" -and $codAcc36 -match 'Restaurar-TareasPausadas \$c\.Datos' -and $codRes36 -match "'PerfilEOS', 'TareasPausadas'")
 Comprobar 'tareas (0.1.36): Quick Share se sigue cerrando al activar y Recovery lo vuelve a abrir' ($Script:ProgramasACerrar -contains 'nearby_share' -and $Script:NoReabrir -notcontains 'nearby_share')
 
+# ---------- 0.1.37) El registro sigue pasadas las 6 horas mientras haya un juego abierto ----------
+$i37 = Get-Date '2026-12-31 16:39'
+Comprobar 'registro (0.1.37): antes de las 6 horas siempre sigue, haya juego o no' ((Paso-DuracionRegistro $i37 $null $i37.AddHours(5.9)) -eq '' -and (Paso-DuracionRegistro $i37 $null $i37.AddHours(6)) -eq '')
+Comprobar 'registro (0.1.37): pasadas las 6 horas sigue si hubo un juego hace menos de 30 min (Cyberpunk 31 dic)' ((Paso-DuracionRegistro $i37 $i37.AddHours(6.5).AddMinutes(-1) $i37.AddHours(6.5)) -eq '' -and (Paso-DuracionRegistro $i37 $i37.AddHours(11).AddMinutes(-29) $i37.AddHours(11)) -eq '')
+Comprobar 'registro (0.1.37): pasadas las 6 horas para tras 30 min sin juego (pausa muy larga o juego cerrado)' ((Paso-DuracionRegistro $i37 $i37.AddHours(6).AddMinutes(-1) $i37.AddHours(6.5)) -eq 'sin-juego' -and (Paso-DuracionRegistro $i37 $i37.AddHours(7) $i37.AddHours(7.5)) -eq 'sin-juego')
+Comprobar 'registro (0.1.37): sin RivaTuner (nunca ve un juego) para a las 6 horas como antes' ((Paso-DuracionRegistro $i37 $null $i37.AddHours(6).AddSeconds(1)) -eq 'nunca-juego')
+Comprobar 'registro (0.1.37): nunca pasa de 24 horas aunque haya un juego' ((Paso-DuracionRegistro $i37 $i37.AddHours(24.1) $i37.AddHours(24.1)) -eq 'tope' -and (Paso-DuracionRegistro $i37 $i37.AddHours(23.9) $i37.AddHours(23.9)) -eq '')
+$codReg37 = Get-Content (Join-Path $raiz 'app\Registrador.ps1') -Raw
+$iDur = $codReg37.IndexOf('$parar = Paso-DuracionRegistro $inicio $ultimoJuegoVisto (Get-Date)'); $iDorm = $codReg37.IndexOf('Start-Sleep -Milliseconds 1000'); $iBajar = $codReg37.IndexOf("if (`$Script:VentArriba) { try { [void](Cambiar-VentiladoresJuego 'bajar'")
+Comprobar 'registro (0.1.37): el registrador usa la regla nueva dentro del bucle y ya no corta siempre a las 6 horas' ($iDur -gt 0 -and $iDur -lt $iDorm -and $codReg37 -notmatch 'TotalHours -gt 6\) \{ break \}' -and $codReg37 -match 'if \(Hay-JuegoParaRegistro \$Script:AppsConFPS\) \{ \$ultimoJuegoVisto = Get-Date \}' -and $codReg37 -match '\$ultimoJuegoVisto = \$null')
+Comprobar 'registro (0.1.37): al parar por tiempo dice el motivo real y los ventiladores siguen bajando al salir' ($codReg37 -match "'tope' \{ '24 horas grabando' \}" -and $codReg37 -match "'nunca-juego' \{ '6 horas sin que RivaTuner midiera ningún juego' \}" -and $codReg37 -match 'sin ningún juego en los últimos 30 minutos' -and $iBajar -gt $iDorm)
+$sw37 = [Diagnostics.Stopwatch]::StartNew(); $r37 = Resumir-Partida (Partida 43200 68 78 89.5); $sw37.Stop()
+Comprobar 'registro (0.1.37): Recovery resume una partida de 12 horas' ($r37.Segundos -eq 43140 -and [math]::Abs($r37.FPS_media - 89.5) -lt 1.5) "($($r37.Segundos) s en $([math]::Round($sw37.Elapsed.TotalSeconds,1)) s)"
+Write-Host ("  (resumen de 12 h de partida: {0:N1} s)" -f $sw37.Elapsed.TotalSeconds)
+$cp37 = [pscustomobject]@{ Pid = 1; Ruta = 'D:\Epic Games\Cyberpunk2077\bin\x64\Cyberpunk2077.exe'; Fps = 60 }
+$ch37 = [pscustomobject]@{ Pid = 2; Ruta = 'C:\Program Files\Google\Chrome\Application\chrome.exe'; Fps = 120 }
+$dc37 = [pscustomobject]@{ Pid = 3; Ruta = 'C:\Users\x\AppData\Local\Discord\app-1.0\Discord.exe'; Fps = 60 }
+Comprobar 'registro (0.1.37): un navegador, Discord o una tienda medidos por RivaTuner no mantienen vivo el registro' (-not (Hay-JuegoParaRegistro @($ch37, $dc37)) -and -not (Hay-JuegoParaRegistro @()) -and -not (Hay-JuegoParaRegistro $null) -and -not (Hay-JuegoParaRegistro @([pscustomobject]@{ Ruta = 'C:\Program Files (x86)\Epic Games\Launcher\Portal\Binaries\Win64\EpicGamesLauncher.exe' })))
+Comprobar 'registro (0.1.37): el juego sí, aunque un navegador tenga más FPS' ((Hay-JuegoParaRegistro @($cp37)) -and (Hay-JuegoParaRegistro @($ch37, $cp37)))
+# Las funciones aceleradas dan lo mismo que antes (Sort-Object y Where-Object)
+$rnd37 = New-Object System.Random 37; $v37 = [double[]](1..5000 | ForEach-Object { [math]::Round($rnd37.NextDouble() * 100, 1) })
+$o37 = @($v37 | Sort-Object); $n37 = [int][math]::Floor(5000 / 100)
+$esp1 = [math]::Round((($o37 | Select-Object -First $n37 | Measure-Object -Average).Average), 1)
+Comprobar 'análisis (0.1.37): percentiles y 1 % bajo iguales que con el orden anterior' ((Percentil $v37 95) -eq [double]$o37[[int][math]::Ceiling(0.95 * 5000) - 1] -and (Percentil $v37 50) -eq [double]$o37[2499] -and (Media-PeorPorCiento $v37 1) -eq $esp1 -and (Percentil ([double[]]@(7)) 95) -eq 7 -and $null -eq (Percentil ([double[]]@()) 95) -and (Media-PeorPorCiento ([double[]]@(3, 9)) 1) -eq 3)
+# Partida de 24 horas leída del disco como hace Recovery
+$csv37 = Join-Path $datos 'partida-24h.csv'
+Partida 86400 68 78 89.5 | Export-Csv $csv37 -NoTypeInformation -Encoding UTF8
+$sw37b = [Diagnostics.Stopwatch]::StartNew(); $f37 = @(Import-Csv $csv37); $r37b = Resumir-Partida $f37; $sw37b.Stop()
+Comprobar 'registro (0.1.37): Recovery lee y resume una partida de 24 horas' ($r37b.Segundos -eq 86340 -and [math]::Abs($r37b.FPS_media - 89.5) -lt 1.5 -and $null -ne $r37b.FPS_1bajo) "($([math]::Round($sw37b.Elapsed.TotalSeconds,1)) s, $([math]::Round((Get-Item $csv37).Length / 1MB, 1)) MB)"
+Write-Host ("  (leer y resumir 24 h de partida: {0:N1} s, {1:N1} MB)" -f $sw37b.Elapsed.TotalSeconds, ((Get-Item $csv37).Length / 1MB))
+Remove-Item $csv37 -Force -ErrorAction SilentlyContinue
+
 Remove-Item $datos -Recurse -Force -ErrorAction SilentlyContinue
 Write-Host ''
 Write-Host ("Resultado: {0} comprobaciones bien, {1} fallas" -f $Script:ok, $Script:mal) -ForegroundColor $(if ($Script:mal) { 'Red' } else { 'Green' })

@@ -8,7 +8,8 @@
 
 function Percentil([double[]]$Valores, [double]$P) {
     if (-not $Valores -or $Valores.Count -eq 0) { return $null }
-    $o = $Valores | Sort-Object
+    # 0.1.37: orden nativo (mismo resultado que Sort-Object, mucho más rápido en partidas largas)
+    $o = [double[]]$Valores.Clone(); [Array]::Sort($o)
     $i = [math]::Ceiling(($P / 100) * $o.Count) - 1
     if ($i -lt 0) { $i = 0 }
     return [double]$o[[int]$i]
@@ -28,7 +29,8 @@ function Media([double[]]$v) { if (-not $v -or $v.Count -eq 0) { return $null };
 function Media-PeorPorCiento([double[]]$v, [double]$P) {
     if (-not $v -or $v.Count -eq 0) { return $null }
     $n = [int][math]::Max(1, [math]::Floor($v.Count * $P / 100))
-    $peores = @($v | Sort-Object | Select-Object -First $n)
+    $o = [double[]]$v.Clone(); [Array]::Sort($o)
+    $peores = [double[]]$o[0..($n - 1)]
     return [math]::Round((($peores | Measure-Object -Average).Average), 1)
 }
 function Maximo([double[]]$v) { if (-not $v -or $v.Count -eq 0) { return $null }; return [math]::Round((($v | Measure-Object -Maximum).Maximum), 1) }
@@ -36,9 +38,10 @@ function Maximo([double[]]$v) { if (-not $v -or $v.Count -eq 0) { return $null }
 function Resumir-Partida($Filas, [int]$UmbralCPU = 90) {
     $Filas = @($Filas)
     # El primer minuto (cargas, menús, shaders) no cuenta si la partida es larga.
-    if ($Filas.Count -ge 180) { $Filas = @($Filas | Select-Object -Skip 60) }
+    if ($Filas.Count -ge 180) { $Filas = @($Filas[60..($Filas.Count - 1)]) }
     # Si hubo juego detectado, solo cuentan los segundos con juego.
-    $conJuego = @($Filas | Where-Object { $_.Juego })
+    # 0.1.37: .Where() en lugar de Where-Object (mismo resultado, más rápido con partidas de muchas horas)
+    $conJuego = @($Filas.Where({ $_.Juego }))
     $base = if ($conJuego.Count -ge 60) { $conJuego } else { $Filas }
     $juego = ''
     if ($conJuego.Count -gt 0) { $juego = ($conJuego | Group-Object Juego | Sort-Object Count -Descending | Select-Object -First 1).Name }
@@ -46,7 +49,7 @@ function Resumir-Partida($Filas, [int]$UmbralCPU = 90) {
     # 0.1.35: con los ventiladores al máximo la gráfica va más fresca de lo normal. Para no subir su
     # límite por eso, el percentil caliente es el mayor entre el de toda la partida y el de los
     # segundos con los ventiladores como siempre, y Aprender-DePartida no sube nada en esa partida.
-    $normales = @($base | Where-Object { $_.VentMax -ne 'si' })
+    $normales = @($base.Where({ $_.VentMax -ne 'si' }))
     $ventMaxSeg = $base.Count - $normales.Count
     $cpuN = if ($ventMaxSeg -gt 0 -and $normales.Count -ge 60) { Numeros $normales 'CPU_C' } else { @() }
     $gpuN = if ($ventMaxSeg -gt 0 -and $normales.Count -ge 60) { Numeros $normales 'GPU_C' } else { @() }
@@ -61,12 +64,12 @@ function Resumir-Partida($Filas, [int]$UmbralCPU = 90) {
         Segundos = $base.Count; Juego = $juego
         FPS_media = Media $fps; FPS_max = Maximo $fps; FPS_1bajo = (Media-PeorPorCiento $fps 1)
         CPU_media = Media $cpu; CPU_max = Maximo $cpu; CPU_p95 = $cpuP95
-        CPU_seg90 = @($cpu | Where-Object { $_ -ge $UmbralCPU }).Count   # segundos al 90 % o más de su máximo
+        CPU_seg90 = @($cpu.Where({ $_ -ge $UmbralCPU })).Count   # segundos al 90 % o más de su máximo
         GPU_media = Media $gpu; GPU_max = Maximo $gpu; GPU_p95 = $gpuP95
         GPU_W_media = Media $w
         CPU_uso_media = Media (Numeros $base 'CPU_Uso'); VRAM_max = Maximo (Numeros $base 'VRAM_MB')
         GPU_MHzCarga = $(if ($mhzCarga.Count -ge 60) { [int](Percentil $mhzCarga 95) } else { $null })
-        Freno = (@($base | Where-Object { $_.Freno -eq 'si' }).Count -gt 0)
+        Freno = (@($base.Where({ $_.Freno -eq 'si' })).Count -gt 0)
         HayTemperaturas = ($cpu.Count -gt 0 -or $gpu.Count -gt 0)
         VentMaxSeg = $ventMaxSeg
     }

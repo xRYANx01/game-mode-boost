@@ -38,6 +38,8 @@ $exigencia = Nuevo-Exigencia
 $Script:VentArriba = $false
 $umbralExig = if ($cfgGPU -and [int]$cfgGPU.FrenoC -gt 0) { [int]$cfgGPU.FrenoC - 5 } else { 75 }
 $rachaSubir = if ($freno.Activo -and [int]$freno.Segundos -gt 10) { [int]$freno.Segundos - 10 } else { 20 }
+$ultimoJuegoVisto = $null   # 0.1.37: última vez que RivaTuner midió un juego (no un navegador ni una tienda)
+$avisoSeisHoras = $false
 
 # Si la pantalla de juego se desconecta (apagón, TV apagada), la imagen pasa a la de la
 # laptop a su máxima frecuencia; si vuelve, se deja otra vez solo en ella como estaba.
@@ -206,8 +208,15 @@ while (-not (Test-Path $alto)) {
         & $smi -lgc "0,$limAhora" 2>&1 | Out-Null
         if ($guardia.Repuestos -le 3) { Escribir-Log ('[límite] la gráfica iba a {0} MHz, por encima del límite de {1}: se volvió a poner ({2}.ª vez, código {3})' -f $m.GPU_MHz, $limAhora, $guardia.Repuestos, $LASTEXITCODE) 'aviso' }
     }
-    # Seguridad: nunca más de 6 horas
-    if (((Get-Date) - $inicio).TotalHours -gt 6) { break }
+    # Seguridad (0.1.37): pasadas 6 horas sigue solo mientras haya un juego abierto; para tras 30 min sin
+    # ninguno y nunca pasa de 24 horas. Antes paraba siempre a las 6 horas aunque se siguiera jugando.
+    if (Hay-JuegoParaRegistro $Script:AppsConFPS) { $ultimoJuegoVisto = Get-Date }
+    $parar = Paso-DuracionRegistro $inicio $ultimoJuegoVisto (Get-Date)
+    if ($parar) {
+        Escribir-Log ('[registro] {0}: el registro de la partida para (Boost sigue activo hasta Recovery)' -f $(switch ($parar) { 'tope' { '24 horas grabando' } 'nunca-juego' { '6 horas sin que RivaTuner midiera ningún juego' } default { 'pasadas las 6 horas, sin ningún juego en los últimos 30 minutos' } })) 'aviso'
+        break
+    }
+    if (-not $avisoSeisHoras -and ((Get-Date) - $inicio).TotalHours -gt 6) { $avisoSeisHoras = $true; Escribir-Log '[registro] más de 6 horas: el registro sigue porque hay un juego abierto' }
     Start-Sleep -Milliseconds 1000
 }
 # Si el registrador para con los ventiladores al máximo, vuelven a lo de Boost antes de salir.
